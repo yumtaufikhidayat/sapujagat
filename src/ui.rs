@@ -174,8 +174,8 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
                 );
                 let partial = if *unreadable { "+" } else { "" };
                 let size_line = match entry_kind {
-                    EntryKind::Symlink => format!("Ukuran: {}{partial} (symlink)", human(*bytes)),
-                    _ => format!("Ukuran: {}{partial}", human(*bytes)),
+                    EntryKind::Symlink => format!("Size: {}{partial} (symlink)", human(*bytes)),
+                    _ => format!("Size: {}{partial}", human(*bytes)),
                 };
                 lines.push(Line::from(size_line).fg(p.muted));
                 let needed = u16::try_from(lines.len()).unwrap_or(6).saturating_add(2);
@@ -193,7 +193,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
                 ];
                 lines.extend(i.roots.iter().map(|r| Line::from(tilde_path(&app.home, r)).fg(p.muted)));
                 if i.unreadable {
-                    lines.push(Line::from("+ sebagian tidak terbaca, ukuran bisa lebih besar").fg(p.muted));
+                    lines.push(Line::from("+ some entries could not be read; actual size may be larger").fg(p.muted));
                 }
                 lines
             });
@@ -209,15 +209,15 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
     let chosen: u64 = app.selected_bytes();
     let mut head = vec![
         Span::from(" Sapu Jagat ").fg(p.accent).bold(),
-        Span::from(format!(" ditemukan {}  dipilih {} ", human(total), human(chosen))).fg(p.text),
+        Span::from(format!(" found {}  selected {} ", human(total), human(chosen))).fg(p.text),
     ];
     head.push(if app.dry_run {
         Span::from(" DRY-RUN ").fg(Color::Black).bg(p.safe)
     } else {
-        Span::from(" HAPUS SUNGGUHAN ").fg(Color::Black).bg(p.never)
+        Span::from(" LIVE RUN ").fg(Color::Black).bg(p.never)
     });
     if app.scanning.is_some() {
-        head.push(Span::from("  memindai...").fg(p.muted));
+        head.push(Span::from("  scanning...").fg(p.muted));
     }
     if app.cfg.ai.enabled {
         let color = match app.status {
@@ -247,7 +247,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
     let other_focused = chat_focused || app.pane_focused();
     let side_focused = !other_focused && app.focus == Focus::Categories;
     let side = List::new(categories)
-        .block(panel_block(" kategori ", side_focused, &p))
+        .block(panel_block(" categories ", side_focused, &p))
         .highlight_style(highlight_style(side_focused, &p));
     f.render_stateful_widget(side, sidebar, &mut side_state);
 
@@ -329,7 +329,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
     let empty = rows.is_empty() && app.scanning.is_none();
     let list_focused = !other_focused && app.focus == Focus::Findings;
     let widget = List::new(rows)
-        .block(panel_block(" temuan ", list_focused, &p))
+        .block(panel_block(" findings ", list_focused, &p))
         .highlight_style(highlight_style(list_focused, &p));
     f.render_stateful_widget(widget, list, &mut list_state);
     if empty {
@@ -339,7 +339,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
             width: list.width.saturating_sub(4),
             height: 1,
         };
-        f.render_widget(Paragraph::new("Tidak ada yang perlu dibersihkan.").fg(p.muted), inner);
+        f.render_widget(Paragraph::new("Nothing to clean.").fg(p.muted), inner);
     }
 
     let pane_area = app.preview.is_some().then(|| pane_side_area.unwrap_or(detail));
@@ -348,9 +348,9 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
         let detail_widget = if detail_wrap {
             Paragraph::new(detail_text)
                 .wrap(Wrap { trim: true })
-                .block(block(" penjelasan ", &p))
+                .block(block(" details ", &p))
         } else {
-            Paragraph::new(detail_text).block(block(" penjelasan ", &p))
+            Paragraph::new(detail_text).block(block(" details ", &p))
         };
         f.render_widget(detail_widget, detail);
     }
@@ -377,13 +377,13 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
             // Dibungkus pada lebar maksimal dulu, lalu dialog disusutkan mengikuti isinya.
             let width = usize::from(dialog_max(f.area()).0.saturating_sub(2));
             let (instruction, y_label) = if app.dry_run {
-                ("DRY-RUN: tidak ada yang dipindah.", "simulasikan")
+                ("DRY-RUN: nothing will be moved.", "simulate")
             } else {
-                ("Isi folder di bawah dipindah ke Trash.", "lanjut")
+                ("Folder contents below will be moved to Trash.", "proceed")
             };
             let mut top_lines: Vec<Line> = wrap(instruction, width).into_iter().map(Line::from).collect();
             top_lines.extend(key_hint_lines(
-                &[("y", y_label), ("tombol lain", "batal")],
+                &[("y", y_label), ("other key", "cancel")],
                 width,
                 p.accent,
             ));
@@ -391,7 +391,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
 
             let mut body_lines: Vec<Line> = Vec::new();
             if computing.is_some() {
-                body_lines.push(Line::from("Menghitung...").fg(p.muted));
+                body_lines.push(Line::from("Calculating...").fg(p.muted));
             } else {
                 for (idx, rule) in rules.iter().enumerate() {
                     if idx > 0 {
@@ -451,7 +451,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
             }
 
             let total = body_lines.len();
-            let mut bottom_lines = key_hint_lines(&[("↑/↓", "gulir"), ("PgUp/PgDn", "gulir")], width, p.accent);
+            let mut bottom_lines = key_hint_lines(&[("↑/↓", "scroll"), ("PgUp/PgDn", "scroll")], width, p.accent);
             let base_bottom = bottom_lines.len();
             let widest = top_lines
                 .iter()
@@ -462,7 +462,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
                 .unwrap_or(0);
             let area = dialog_area(f.area(), widest, usize::from(top_height) + total + base_bottom);
             f.render_widget(Clear, area);
-            let frame = block(" konfirmasi ", &p);
+            let frame = block(" confirm ", &p);
             let inner = frame.inner(area);
             f.render_widget(frame, area);
             let width = usize::from(inner.width);
@@ -567,7 +567,7 @@ fn scroll_names<'a>(
 
 fn draw_preview(f: &mut Frame, pane: &PreviewPane, area: Rect, focused: bool, fallback: Vec<Line>, p: &Palette) {
     f.render_widget(Clear, area);
-    let frame = panel_block(" pratinjau ", focused, p);
+    let frame = panel_block(" preview ", focused, p);
     let inner = frame.inner(area);
     f.render_widget(frame, area);
     let width = usize::from(inner.width).max(1);
@@ -575,7 +575,7 @@ fn draw_preview(f: &mut Frame, pane: &PreviewPane, area: Rect, focused: bool, fa
         // Bukan file: tampilkan penjelasan baris yang disorot dan petunjuk.
         let mut lines = fallback;
         lines.push(Line::default());
-        lines.push(Line::from("Sorot sebuah file untuk melihat isinya.").fg(p.muted));
+        lines.push(Line::from("Highlight a file to preview its contents.").fg(p.muted));
         f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
         return;
     }
@@ -608,26 +608,26 @@ fn draw_preview(f: &mut Frame, pane: &PreviewPane, area: Rect, focused: bool, fa
 fn preview_text(path: &str, content: Option<&preview::Preview>) -> (Vec<String>, Vec<String>) {
     let mut info = vec![path.to_string()];
     let Some(c) = content else {
-        return (info, vec!["Memuat...".into()]);
+        return (info, vec!["Loading...".into()]);
     };
     let (kind, body) = match &c.body {
         preview::Body::Text { lines, truncated } => {
             if *truncated {
                 info.push(format!(
-                    "Terpotong: hanya {} pertama yang ditampilkan.",
+                    "Truncated: showing only the first {}.",
                     human(preview::LIMIT as u64)
                 ));
             }
-            ("Teks", lines.clone())
+            ("Text", lines.clone())
         }
-        preview::Body::Binary => ("File biner", vec!["Isi file biner tidak ditampilkan.".into()]),
-        preview::Body::Hidden(why) => ("Rahasia", vec![format!("Isi disembunyikan: {why}.")]),
-        preview::Body::Refused(why) => ("-", vec![format!("Tidak bisa dipratinjau: {why}.")]),
+        preview::Body::Binary => ("Binary file", vec!["Binary file contents are not shown.".into()]),
+        preview::Body::Hidden(why) => ("Secret", vec![format!("Contents hidden: {why}.")]),
+        preview::Body::Refused(why) => ("-", vec![format!("Cannot preview: {why}.")]),
     };
     if !c.modified.is_empty() {
         info.insert(
             1,
-            format!("Jenis: {kind}  Ukuran: {}  Diubah: {}", human(c.bytes), c.modified),
+            format!("Type: {kind}  Size: {}  Modified: {}", human(c.bytes), c.modified),
         );
     }
     (info, body)
@@ -653,9 +653,9 @@ fn chunk(text: &str, width: usize) -> Vec<String> {
 fn disk_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
     let Some(disk) = app.disk else {
         let label = if app.disk_loading() {
-            " disk: memuat..."
+            " disk: loading..."
         } else {
-            " disk: tidak tersedia"
+            " disk: unavailable"
         };
         return Line::from(Span::from(label).fg(p.muted));
     };
@@ -695,13 +695,13 @@ fn disk_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
             spans.push(Span::from(r).fg(p.text));
         }
         if with_free {
-            spans.push(Span::from(format!("  sisa {free_s}")).fg(p.text));
+            spans.push(Span::from(format!("  free {free_s}")).fg(p.text));
         }
         Line::from(spans)
     };
 
     [
-        build(true, Some(format!("  terpakai {used_s} / {total_s}")), true),
+        build(true, Some(format!("  used {used_s} / {total_s}")), true),
         build(true, Some(format!("  {used_s} / {total_s}")), true),
         build(true, None, true),
         build(false, None, true),
@@ -726,17 +726,17 @@ fn draw_chat(f: &mut Frame, app: &App, area: Rect, wide: bool, chat_focused: boo
     };
     let mut hint_pairs: Vec<(&str, &str)> = if chat_focused {
         vec![
-            ("Enter", "Kirim"),
-            ("↑/↓", "Gulir"),
-            (word_jump_key, "Lompat kata"),
-            ("Esc", "Tutup"),
-            (delete_key.as_str(), "Hapus"),
+            ("Enter", "Send"),
+            ("↑/↓", "Scroll"),
+            (word_jump_key, "Jump word"),
+            ("Esc", "Close"),
+            (delete_key.as_str(), "Clear"),
         ]
     } else {
-        vec![(to_chat.as_str(), "Ke chat"), ("Esc", "Tutup")]
+        vec![(to_chat.as_str(), "To chat"), ("Esc", "Close")]
     };
     if wide && chat_focused {
-        hint_pairs.push(("Tab", "Ke daftar"));
+        hint_pairs.push(("Tab", "To list"));
     }
     let hints = key_hint_lines(&hint_pairs, usize::from(area.width), p.accent);
     let hints_height = u16::try_from(hints.len()).unwrap_or(1);
@@ -762,9 +762,9 @@ fn draw_chat(f: &mut Frame, app: &App, area: Rect, wide: bool, chat_focused: boo
     };
     if app.chat.is_empty() && app.pending.is_none() {
         let intro = if app.cfg.ai.share_listing {
-            "Tanya apa saja soal item yang disorot. Yang dikirim: nama, folder, ukuran, level, catatan, obrolan sebelumnya, serta nama, ukuran, dan tanggal isi terbesar item tersebut."
+            "Ask anything about the highlighted item. Sent: name, folder, size, level, note, previous messages, and the names, sizes, and dates of its largest entries."
         } else {
-            "Tanya apa saja soal item yang disorot. Yang dikirim: nama, folder, ukuran, level, catatan, dan obrolan sebelumnya."
+            "Ask anything about the highlighted item. Sent: name, folder, size, level, note, and previous messages."
         };
         say(&mut lines, intro, Color::Reset);
     }
@@ -781,7 +781,7 @@ fn draw_chat(f: &mut Frame, app: &App, area: Rect, wide: bool, chat_focused: boo
             lines.push(Line::default());
         }
         let dots = PENDING_DOTS[(app.chat_tick / 3) % PENDING_DOTS.len()];
-        let waiting = format!("Claude sedang menjawab... {dots}");
+        let waiting = format!("Claude is answering... {dots}");
         push_bubble(&mut lines, BubbleKind::User(item), question, width, p);
         push_listed_note(&mut lines, app.pending_listed(), width, p);
         push_bubble(&mut lines, BubbleKind::Ai { error: false }, &waiting, width, p);
@@ -789,16 +789,16 @@ fn draw_chat(f: &mut Frame, app: &App, area: Rect, wide: bool, chat_focused: boo
     // Di bawah riwayat supaya terlihat juga saat sudah ada percakapan.
     let blocked = match app.status {
         ai::Status::Missing => {
-            Some("Claude Code belum terpasang. Pasang dulu, lalu jalankan claude di terminal lain dan login.")
+            Some("Claude Code is not installed. Install it first, then run claude in another terminal and log in.")
         }
-        ai::Status::NotLoggedIn => Some("Belum login. Jalankan claude di terminal lain, lalu login."),
+        ai::Status::NotLoggedIn => Some("Not logged in. Run claude in another terminal and log in."),
         _ => None,
     };
     if let Some(why) = blocked {
         lines.push(Line::default());
         lines.extend(
             wrap(
-                &format!("{why} Tidak perlu keluar dari Sapu Jagat. Pertanyaan belum bisa dikirim; tekan Enter untuk cek ulang."),
+                &format!("{why} No need to quit Sapu Jagat. Questions cannot be sent yet; press Enter to re-check."),
                 width,
             )
             .into_iter()
@@ -810,8 +810,8 @@ fn draw_chat(f: &mut Frame, app: &App, area: Rect, wide: bool, chat_focused: boo
     let from_top = max - usize::from(app.chat_scroll).min(max);
     let visible: Vec<Line> = lines.into_iter().skip(from_top).take(height).collect();
     let title = app.current().map_or_else(
-        || " chat Claude ".to_string(),
-        |i| format!(" chat Claude: {} ", i.rule.name),
+        || " Claude chat ".to_string(),
+        |i| format!(" Claude chat: {} ", i.rule.name),
     );
     if !wide {
         f.render_widget(Clear, area);
@@ -823,7 +823,7 @@ fn draw_chat(f: &mut Frame, app: &App, area: Rect, wide: bool, chat_focused: boo
     let input_inner = input_block.inner(bottom);
     let (input_lines, cursor_pos) = match wrapped {
         None => (
-            vec![Line::from("Ketik pertanyaan...").fg(Color::Reset)],
+            vec![Line::from("Type a question...").fg(Color::Reset)],
             Position::new(input_inner.x, input_inner.y),
         ),
         Some((lines, cursor_row, cursor_col)) => {
@@ -888,7 +888,7 @@ fn push_listed_note(lines: &mut Vec<Line<'static>>, count: usize, panel_w: usize
     if count == 0 {
         return;
     }
-    let text = truncate_width(&format!("+ daftar {count} isi terbesar"), panel_w);
+    let text = truncate_width(&format!("+ list of {count} largest"), panel_w);
     let text_w = Line::from(text.as_str()).width();
     let pad = panel_w.saturating_sub(text_w);
     let style = Style::new().fg(p.muted).add_modifier(Modifier::DIM);
@@ -912,7 +912,7 @@ fn push_bubble(lines: &mut Vec<Line<'static>>, kind: BubbleKind<'_>, text: &str,
     let max_sender_w = max_bubble_w.saturating_sub(6).max(1);
     let (right, border, text_style, sender) = match kind {
         BubbleKind::User(item) => {
-            let label = truncate_width(&format!("Kamu ({item})"), max_sender_w);
+            let label = truncate_width(&format!("You ({item})"), max_sender_w);
             let style = Style::new().fg(Color::Reset).add_modifier(Modifier::BOLD);
             (true, p.accent, style, chip(&label, p.accent))
         }
@@ -1024,13 +1024,13 @@ fn draw_report(f: &mut Frame, view: &ReportView, p: &Palette) {
     }
     let title = format!(" {} ", view.title);
     let mut hint = vec![Line::from(vec![
-        Span::from("Tekan").fg(Color::Reset),
+        Span::from("Press").fg(Color::Reset),
         Span::raw(" "),
-        chip("tombol apa saja", p.accent),
+        chip("any key", p.accent),
     ])];
     let scrolls = body.len() + 1 + hint.len() > usize::from(max_h.saturating_sub(2));
     if scrolls {
-        hint = key_hint_lines(&[("↑/↓", "gulir"), ("tombol lain", "tutup")], limit, p.accent);
+        hint = key_hint_lines(&[("↑/↓", "scroll"), ("other key", "close")], limit, p.accent);
         // Baris tambahan untuk penghitung posisi.
         hint.push(Line::default());
     }
@@ -1081,7 +1081,7 @@ fn push_tree_line(body_lines: &mut Vec<Line<'static>>, prefix: &str, cont: &str,
 fn format_confirm_target(target: &ConfirmTarget, p: &Palette) -> (String, Color) {
     let size = human(target.bytes);
     match target.skip {
-        Some(why) => (format!("{}  {size} (dilewati: {why})", target.path), p.muted),
+        Some(why) => (format!("{}  {size} (skipped: {why})", target.path), p.muted),
         None => (format!("{}  {size}", target.path), p.text),
     }
 }
@@ -1093,9 +1093,9 @@ fn footer_lines(app: &App, wide_chat: bool, chat_focused: bool, width: usize, ac
     let enter_label = if in_findings { app.enter_action_label() } else { None };
     let list_rows = [
         (false, None),
-        (false, Some("Tutup")),
+        (false, Some("Close")),
         (true, None),
-        (true, Some("Tutup")),
+        (true, Some("Close")),
     ]
     .into_iter()
     .map(|(t, e)| key_hint_lines(&list_shortcuts(app, wide_chat, t, e), width, accent).len())
@@ -1107,12 +1107,12 @@ fn footer_lines(app: &App, wide_chat: bool, chat_focused: bool, width: usize, ac
     }
     let pane = app.preview.is_some().then(|| {
         let mut pairs: Vec<(String, &'static str)> = vec![
-            ("Tab".into(), if app.chat_open { "Ke chat" } else { "Ke daftar" }),
-            (format!("↑/↓ ({}/{})", k.up, k.down), "Gulir"),
-            ("PgUp/PgDn".into(), "Gulir"),
-            ("Esc".into(), "Tutup pratinjau"),
+            ("Tab".into(), if app.chat_open { "To chat" } else { "To list" }),
+            (format!("↑/↓ ({}/{})", k.up, k.down), "Scroll"),
+            ("PgUp/PgDn".into(), "Scroll"),
+            ("Esc".into(), "Close preview"),
         ];
-        pairs.push((format!("{}+{}", k.modifier, k.quit.to_ascii_uppercase()), "Keluar"));
+        pairs.push((format!("{}+{}", k.modifier, k.quit.to_ascii_uppercase()), "Quit"));
         key_hint_lines(&pairs, width, accent)
     });
     let chat = wide_chat.then(|| key_hint_lines(&chat_footer_shortcuts(k, true), width, accent));
@@ -1141,10 +1141,10 @@ fn footer_lines(app: &App, wide_chat: bool, chat_focused: bool, width: usize, ac
 fn chat_footer_shortcuts(k: &Keys, wide: bool) -> Vec<(String, &'static str)> {
     let mut pairs = Vec::new();
     if wide {
-        pairs.push(("Tab".into(), "Pindah ke temuan"));
+        pairs.push(("Tab".into(), "Switch to findings"));
     }
-    pairs.push(("Esc".into(), "Tutup chat"));
-    pairs.push((format!("{}+{}", k.modifier, k.quit.to_ascii_uppercase()), "Keluar"));
+    pairs.push(("Esc".into(), "Close chat"));
+    pairs.push((format!("{}+{}", k.modifier, k.quit.to_ascii_uppercase()), "Quit"));
     pairs
 }
 
@@ -1166,28 +1166,24 @@ fn list_shortcuts(
     let m = &k.modifier;
     let with = |c: char, text: &'static str| (format!("{m}+{}", c.to_ascii_uppercase()), text);
     let toggle = if k.toggle == ' ' {
-        "Spasi".to_string()
+        "Space".to_string()
     } else {
         k.toggle.to_string()
     };
-    let toggle_label = if app.current_selected() {
-        "Batal pilih"
-    } else {
-        "Pilih      "
-    };
+    let toggle_label = if app.current_selected() { "Unselect" } else { "Select  " };
     let safe_label = if app.all_safe_selected() {
-        "Batal pilih aman"
+        "Unselect safe  "
     } else {
-        "Pilih semua aman"
+        "Select all safe"
     };
     let dry_run_label = if app.dry_run {
-        "Matikan dry-run "
+        "Disable dry-run"
     } else {
-        "Nyalakan dry-run"
+        "Enable dry-run "
     };
     let mut pairs = vec![
-        (format!("↑/↓ ({}/{})", k.up, k.down), "Gerak di panel aktif"),
-        ("←/→".into(), "Pindah panel (kategori/temuan)"),
+        (format!("↑/↓ ({}/{})", k.up, k.down), "Move in active panel"),
+        ("←/→".into(), "Switch panel (categories/findings)"),
     ];
     if let Some(label) = enter_label {
         pairs.push(("Enter".into(), label));
@@ -1196,28 +1192,28 @@ fn list_shortcuts(
         pairs.push((toggle, toggle_label));
     }
     pairs.push(with(k.select_safe, safe_label));
-    pairs.push(with(k.clean, "Bersihkan"));
+    pairs.push(with(k.clean, "Clean"));
     pairs.push(with(k.dry_run, dry_run_label));
-    pairs.push(("Shift+←/→".into(), "Geser nama"));
+    pairs.push(("Shift+←/→".into(), "Scroll names"));
     let preview = app.preview.is_some();
     if !with_chat {
-        pairs.push((ask_key(k), "Chat dengan AI"));
+        pairs.push((ask_key(k), "Chat with AI"));
     }
     let tab = if preview {
-        "Ke pratinjau"
+        "To preview"
     } else if with_chat {
-        "Pindah ke chat"
+        "Switch to chat"
     } else {
-        "Kategori"
+        "Categories"
     };
     pairs.push(("Tab".into(), tab));
     if with_chat {
-        pairs.push(("Esc".into(), "Tutup chat"));
+        pairs.push(("Esc".into(), "Close chat"));
     } else if preview {
-        pairs.push(("Esc".into(), "Tutup pratinjau"));
+        pairs.push(("Esc".into(), "Close preview"));
     }
-    pairs.push(with(k.rescan, "Pindai"));
-    pairs.push(with(k.quit, "Keluar"));
+    pairs.push(with(k.rescan, "Rescan"));
+    pairs.push(with(k.quit, "Quit"));
     pairs
 }
 
@@ -1498,12 +1494,12 @@ mod tests {
     fn push_bubble_has_one_empty_line_between_top_border_and_text() {
         let p = palette(&Theme::default());
         let cases = [
-            (BubbleKind::User("Cache1"), "Aman dihapus?", "Kamu (Cache1)", p.accent),
+            (BubbleKind::User("Cache1"), "Aman dihapus?", "You (Cache1)", p.accent),
             (BubbleKind::Ai { error: false }, "Ya, aman.", "Claude", p.muted),
             (BubbleKind::Ai { error: true }, "Gagal panggil AI.", "Claude", p.muted),
             (
                 BubbleKind::Ai { error: false },
-                "Claude sedang menjawab... •··",
+                "Claude is answering... •··",
                 "Claude",
                 p.muted,
             ),
@@ -1517,7 +1513,7 @@ mod tests {
 
         let long = "alpha bravo charlie delta echo foxtrot golf hotel";
         for (kind, sender, border) in [
-            (BubbleKind::User("Cache1"), "Kamu (Cache1)", p.accent),
+            (BubbleKind::User("Cache1"), "You (Cache1)", p.accent),
             (BubbleKind::Ai { error: false }, "Claude", p.muted),
         ] {
             let mut lines = Vec::new();
@@ -1644,17 +1640,17 @@ mod tests {
                 },
             ];
             let (buf, hist) = render_chat(&app, width, 40);
-            assert_rendered_bubble(&buf, hist, "Kamu (Cache1)", "Aman dihapus?");
+            assert_rendered_bubble(&buf, hist, "You (Cache1)", "Aman dihapus?");
             assert_rendered_bubble(&buf, hist, "Claude", "Ya, aman.");
-            assert_rendered_bubble(&buf, hist, "Kamu (Cache2)", "Cek lagi?");
+            assert_rendered_bubble(&buf, hist, "You (Cache2)", "Cek lagi?");
             assert_rendered_bubble(&buf, hist, "Claude", "Gagal panggil AI.");
 
             app.chat.clear();
             let (_tx, rx) = channel::<Result<String, String>>();
             app.pending = Some(("Cache3".into(), "Menunggu?".into(), rx));
             let (buf_p, hist_p) = render_chat(&app, width, 40);
-            assert_rendered_bubble(&buf_p, hist_p, "Kamu (Cache3)", "Menunggu?");
-            assert_rendered_bubble(&buf_p, hist_p, "Claude", "Claude sedang menjawab...");
+            assert_rendered_bubble(&buf_p, hist_p, "You (Cache3)", "Menunggu?");
+            assert_rendered_bubble(&buf_p, hist_p, "Claude", "Claude is answering...");
         }
     }
 
@@ -1685,7 +1681,7 @@ mod tests {
                 app.on_key(press(KeyCode::Up));
             }
             let (buf_top, hist_top) = render_chat(&app, width, 24);
-            let (top_y, _) = assert_rendered_bubble(&buf_top, hist_top, "Kamu (Item00)", "Tanya-00");
+            let (top_y, _) = assert_rendered_bubble(&buf_top, hist_top, "You (Item00)", "Tanya-00");
             assert_eq!(
                 top_y, hist_top.y,
                 "gulir ke atas harus menampilkan pesan terlama penuh dari border atas (width={width})"
@@ -1703,7 +1699,7 @@ mod tests {
             let (_tx, rx) = channel::<Result<String, String>>();
             app.pending = Some(("Item10".into(), "Tanya-10".into(), rx));
             let (buf_pend, hist_pend) = render_chat(&app, width, 24);
-            let (_, pend_bot) = assert_rendered_bubble(&buf_pend, hist_pend, "Claude", "Claude sedang menjawab...");
+            let (_, pend_bot) = assert_rendered_bubble(&buf_pend, hist_pend, "Claude", "Claude is answering...");
             assert_eq!(pend_bot, hist_pend.bottom() - 1);
         }
     }

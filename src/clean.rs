@@ -33,7 +33,7 @@ fn to_trash(path: &Path) -> Result<(), trash::Error> {
 
 /// Memeriksa apakah sebuah target boleh dipindahkan ke Trash.
 pub fn check_target(home: &Path, item: &Item, target: &Path) -> Result<(), &'static str> {
-    let custom = item.rule.category == "Kustom";
+    let custom = item.rule.category == "Custom";
     guard::check(home, target)?;
     let mut matched_top: Option<(PathBuf, usize, usize)> = None;
     for root in &item.roots {
@@ -49,7 +49,7 @@ pub fn check_target(home: &Path, item: &Item, target: &Path) -> Result<(), &'sta
         }
     }
     let Some((top, depth, _)) = matched_top else {
-        return Err("di luar folder aturan");
+        return Err("outside rule folder");
     };
     if depth > 1 {
         guard::check(home, &top)?;
@@ -58,9 +58,9 @@ pub fn check_target(home: &Path, item: &Item, target: &Path) -> Result<(), &'sta
     guard::check_contents(target, custom)
 }
 
-const NOT_CHECKED: &str = "milik temuan lain yang tidak dicentang";
-const CHANGED: &str = "berubah sejak konfirmasi";
-const UNREADABLE: &str = "isinya tidak bisa diperiksa";
+const NOT_CHECKED: &str = "belongs to another unchecked finding";
+const CHANGED: &str = "changed since confirmation";
+const UNREADABLE: &str = "contents cannot be inspected";
 
 /// Satu path di rencana: inilah yang tampil di konfirmasi dan satu-satunya yang boleh dipindah.
 #[derive(Clone, Debug)]
@@ -271,13 +271,13 @@ pub fn execute_outcome(
     for PlanItem { item, targets } in plan {
         let name = &item.rule.name;
         if !item.rule.level.removable() {
-            report.push(format!("{name}: dilewati, level {}", item.rule.level.label()));
+            report.push(format!("{name}: skipped, level {}", item.rule.level.label()));
             problems.push((name.clone(), format!("level {}", item.rule.level.label())));
             continue;
         }
         if item.rule.busy.is_some_and(is_running) {
-            report.push(format!("{name}: dilewati, aplikasinya masih jalan"));
-            problems.push((name.clone(), "aplikasinya masih jalan".into()));
+            report.push(format!("{name}: skipped, app is still running"));
+            problems.push((name.clone(), "app is still running".into()));
             continue;
         }
         let (mut ok, mut moved_bytes, mut skipped) = (0usize, 0u64, Vec::new());
@@ -311,16 +311,17 @@ pub fn execute_outcome(
         }
         total_ok += ok;
         total_moved += moved_bytes;
-        let verb = if dry_run { "akan dipindah" } else { "dipindah" };
-        let mut line = format!("{name}: {ok} item {verb} ke Trash ({})", human(moved_bytes));
+        let verb = if dry_run { "would move" } else { "moved" };
+        let noun = if ok == 1 { "item" } else { "items" };
+        let mut line = format!("{name}: {ok} {noun} {verb} to Trash ({})", human(moved_bytes));
         if let Some(first) = skipped.first() {
-            line.push_str(&format!(", {} dilewati ({first})", skipped.len()));
+            line.push_str(&format!(", {} skipped ({first})", skipped.len()));
         }
         report.push(line);
     }
     if !dry_run && total_ok > 0 {
         report.push(format!(
-            "Total {} dipindah ke Trash. Ruang baru lega setelah Trash dikosongkan.",
+            "Total {} moved to Trash. Disk space is freed only after Trash is emptied.",
             human(total_moved)
         ));
     }
@@ -402,7 +403,7 @@ mod tests {
         let h = home("builtin-jks");
         make(&h, "Library/Caches/Homebrew/berisi-jks/sub/sub2/release.jks", 1);
         make(&h, "Library/Caches/Homebrew/bersih/cache.tar.gz", 1);
-        let item = scan::scan_rule(&h, rule("Paket", "Library/Caches/Homebrew")).unwrap();
+        let item = scan::scan_rule(&h, rule("Packages", "Library/Caches/Homebrew")).unwrap();
 
         let mut moved = Vec::new();
         let report = run_with(&h, &[&item], false, |p| {
@@ -414,8 +415,8 @@ mod tests {
         let bad = h.join("Library/Caches/Homebrew/berisi-jks");
         assert_eq!(moved, vec![clean]);
         assert!(!moved.contains(&bad));
-        assert!(report[0].contains("1 item dipindah"), "laporan: {}", report[0]);
-        assert!(report[0].contains("1 dilewati"), "laporan: {}", report[0]);
+        assert!(report[0].contains("1 item moved"), "laporan: {}", report[0]);
+        assert!(report[0].contains("1 skipped"), "laporan: {}", report[0]);
         assert!(
             report[0].to_lowercase().contains("keystore"),
             "laporan harus menyebut keystore: {}",
@@ -428,7 +429,7 @@ mod tests {
         let h = home("builtin-keystore-dry");
         make(&h, "Library/Caches/Homebrew/berisi-ks/sub/sub2/debug.KEYSTORE", 1);
         make(&h, "Library/Caches/Homebrew/bersih/cache.tar.gz", 1);
-        let item = scan::scan_rule(&h, rule("Paket", "Library/Caches/Homebrew")).unwrap();
+        let item = scan::scan_rule(&h, rule("Packages", "Library/Caches/Homebrew")).unwrap();
 
         let mut moved = Vec::new();
         let report = run_with(&h, &[&item], true, |p| {
@@ -437,8 +438,8 @@ mod tests {
         });
 
         assert!(moved.is_empty(), "dry_run tidak boleh memanggil mover");
-        assert!(report[0].contains("1 item akan dipindah"), "laporan: {}", report[0]);
-        assert!(report[0].contains("1 dilewati"), "laporan: {}", report[0]);
+        assert!(report[0].contains("1 item would move"), "laporan: {}", report[0]);
+        assert!(report[0].contains("1 skipped"), "laporan: {}", report[0]);
         assert!(
             report[0].to_lowercase().contains("keystore"),
             "laporan harus menyebut keystore: {}",
@@ -452,7 +453,7 @@ mod tests {
         make(&h, "Library/Caches/Homebrew/ada-jks/sub/release.jks", 1);
         make(&h, "Library/Caches/Homebrew/ada-git/sub/.git/config", 1);
         make(&h, "Library/Caches/Homebrew/bersih/file.tmp", 1);
-        let item = scan::scan_rule(&h, rule("Kustom", "Library/Caches/Homebrew")).unwrap();
+        let item = scan::scan_rule(&h, rule("Custom", "Library/Caches/Homebrew")).unwrap();
 
         let mut moved = Vec::new();
         let report = run_with(&h, &[&item], false, |p| {
@@ -462,15 +463,15 @@ mod tests {
 
         let clean = h.join("Library/Caches/Homebrew/bersih");
         assert_eq!(moved, vec![clean]);
-        assert!(report[0].contains("1 item dipindah"), "laporan: {}", report[0]);
-        assert!(report[0].contains("2 dilewati"), "laporan: {}", report[0]);
+        assert!(report[0].contains("1 item moved"), "laporan: {}", report[0]);
+        assert!(report[0].contains("2 skipped"), "laporan: {}", report[0]);
     }
 
     #[test]
     fn builtin_still_moves_entry_with_nested_git() {
         let h = home("builtin-git");
         make(&h, "Library/Caches/Homebrew/repo-cache/sub/.git/config", 1);
-        let item = scan::scan_rule(&h, rule("Paket", "Library/Caches/Homebrew")).unwrap();
+        let item = scan::scan_rule(&h, rule("Packages", "Library/Caches/Homebrew")).unwrap();
 
         let mut moved = Vec::new();
         let report = run_with(&h, &[&item], false, |p| {
@@ -480,14 +481,14 @@ mod tests {
 
         let entry = h.join("Library/Caches/Homebrew/repo-cache");
         assert_eq!(moved, vec![entry]);
-        assert!(report[0].contains("1 item dipindah"), "laporan: {}", report[0]);
-        assert!(!report[0].contains("dilewati"), "laporan: {}", report[0]);
+        assert!(report[0].contains("1 item moved"), "laporan: {}", report[0]);
+        assert!(!report[0].contains("skipped"), "laporan: {}", report[0]);
     }
 
     #[test]
     fn reported_size_counts_only_moved_and_dry_run_entries() {
         let h = home("size-skipped");
-        let r = rule("Paket", "Library/Caches/Homebrew");
+        let r = rule("Packages", "Library/Caches/Homebrew");
         make(&h, "Library/Caches/Homebrew/bersih/kecil.bin", 10 * 1024);
         let clean_bytes = scan::scan_rule(&h, r.clone()).unwrap().bytes;
 
@@ -536,7 +537,7 @@ mod tests {
     #[test]
     fn reported_size_excludes_entry_when_mover_fails() {
         let h = home("size-mover-err");
-        let r = rule("Paket", "Library/Caches/Homebrew");
+        let r = rule("Packages", "Library/Caches/Homebrew");
         make(&h, "Library/Caches/Homebrew/berhasil/kecil.bin", 10 * 1024);
         let ok_bytes = scan::scan_rule(&h, r.clone()).unwrap().bytes;
 
@@ -548,7 +549,7 @@ mod tests {
         let mut moved = Vec::new();
         let report = run_with(&h, &[&item], false, |p| {
             if p == fail_target.as_path() {
-                Err("izin ditolak".into())
+                Err("permission denied".into())
             } else {
                 moved.push(p.to_path_buf());
                 Ok(())
@@ -557,9 +558,9 @@ mod tests {
 
         let expected = format!("({})", scan::human(ok_bytes));
         assert_eq!(moved, vec![h.join("Library/Caches/Homebrew/berhasil")]);
-        assert!(report[0].contains("1 item dipindah"), "laporan: {}", report[0]);
+        assert!(report[0].contains("1 item moved"), "laporan: {}", report[0]);
         assert!(
-            report[0].contains("1 dilewati (izin ditolak)"),
+            report[0].contains("1 skipped (permission denied)"),
             "laporan: {}",
             report[0]
         );
@@ -577,20 +578,20 @@ mod tests {
 
     fn claims_moved_or_trash_emptying(line: &str) -> bool {
         let lower = line.to_lowercase();
-        let says_nothing = lower.contains("tidak ada");
-        (!says_nothing && lower.contains("dipindah ke trash"))
-            || lower.contains("trash dikosongkan")
-            || lower.contains("trash kamu kosongkan")
-            || lower.contains("ruang disk")
+        let says_nothing = lower.contains("nothing");
+        (!says_nothing && lower.contains("moved to trash"))
+            || lower.contains("trash is emptied")
+            || lower.contains("empty trash")
+            || lower.contains("disk space")
     }
 
     #[test]
     fn real_run_report_summarizes_total_moved_across_rules_and_dry_run_makes_no_moved_claim() {
         let h = home("summary-total");
-        let mut r1 = rule("Paket", "Library/Caches/RuleSatu");
+        let mut r1 = rule("Packages", "Library/Caches/RuleSatu");
         r1.id = "uji-1".into();
         r1.name = "Cache Satu".into();
-        let mut r2 = rule("Paket", "Library/Caches/RuleDua");
+        let mut r2 = rule("Packages", "Library/Caches/RuleDua");
         r2.id = "uji-2".into();
         r2.name = "Cache Dua".into();
 
@@ -625,18 +626,18 @@ mod tests {
             .skip(2)
             .find(|line| {
                 line.contains(total_human.as_str())
-                    && line.contains("dipindah ke Trash")
-                    && line.contains("Trash dikosongkan")
+                    && line.contains("moved to Trash")
+                    && line.contains("Trash is emptied")
             })
             .unwrap_or_else(|| {
                 panic!(
-                    "laporan real run harus punya baris ringkasan dengan total '{total_human}', 'dipindah ke Trash', dan 'Trash dikosongkan':\n{}",
+                    "laporan real run harus punya baris ringkasan dengan total '{total_human}', 'moved to Trash', dan 'Trash is emptied':\n{}",
                     report.join("\n")
                 )
             });
         assert!(
-            !summary.contains("akan dipindah"),
-            "ringkasan real run tidak boleh memakai 'akan dipindah': {summary}"
+            !summary.contains("would move"),
+            "ringkasan real run tidak boleh memakai 'would move': {summary}"
         );
 
         let mut moved_dry = Vec::new();
@@ -646,14 +647,14 @@ mod tests {
         });
         assert!(moved_dry.is_empty(), "dry_run tidak boleh memanggil mover");
         for line in &dry_report {
-            let without_planned = line.replace("akan dipindah ke Trash", "");
+            let without_planned = line.replace("would move to Trash", "");
             assert!(
-                !without_planned.contains("dipindah ke Trash"),
+                !without_planned.contains("moved to Trash"),
                 "laporan dry-run tidak boleh mengklaim data sudah dipindah ke Trash:\n{}",
                 dry_report.join("\n")
             );
             assert!(
-                !line.contains("Trash dikosongkan") && !line.contains("Trash kamu kosongkan"),
+                !line.contains("Trash is emptied") && !line.contains("empty Trash"),
                 "laporan dry-run tidak boleh menyebut Trash dikosongkan:\n{}",
                 dry_report.join("\n")
             );
@@ -681,7 +682,7 @@ mod tests {
 
         // 2. Semua target dilewati oleh guard (keystore).
         make(&h, "Library/Caches/GuardSkip/rahasia/release.jks", 1024);
-        let item_skip = scan::scan_rule(&h, rule("Paket", "Library/Caches/GuardSkip")).unwrap();
+        let item_skip = scan::scan_rule(&h, rule("Packages", "Library/Caches/GuardSkip")).unwrap();
         let mut moved_skip = Vec::new();
         let report_skip = run_with(&h, &[&item_skip], false, |p| {
             moved_skip.push(p.to_path_buf());
@@ -698,8 +699,8 @@ mod tests {
 
         // 3. Semua target gagal dipindah oleh mover.
         make(&h, "Library/Caches/MoverFail/entri/file.bin", 4096);
-        let item_fail = scan::scan_rule(&h, rule("Paket", "Library/Caches/MoverFail")).unwrap();
-        let report_fail = run_with(&h, &[&item_fail], false, |_| Err("izin ditolak".into()));
+        let item_fail = scan::scan_rule(&h, rule("Packages", "Library/Caches/MoverFail")).unwrap();
+        let report_fail = run_with(&h, &[&item_fail], false, |_| Err("permission denied".into()));
         for line in report_fail.iter().skip(1) {
             assert!(
                 !claims_moved_or_trash_emptying(line),
@@ -710,14 +711,14 @@ mod tests {
 
         // 4. Aturan tidak boleh dihapus (Level::Jangan).
         make(&h, "Library/Caches/JanganSkip/file.bin", 4096);
-        let mut r_jangan = rule("Sistem", "Library/Caches/JanganSkip");
+        let mut r_jangan = rule("System", "Library/Caches/JanganSkip");
         r_jangan.level = Level::Jangan;
         let item_jangan = scan::scan_rule(&h, r_jangan).unwrap();
         let report_jangan = run_with(&h, &[&item_jangan], false, |_| Ok(()));
         for line in &report_jangan {
             assert!(
                 !claims_moved_or_trash_emptying(line),
-                "saat hanya ada aturan JANGAN, laporan tidak boleh mengklaim ada yang dipindah ke Trash:\n{}",
+                "saat hanya ada aturan KEEP, laporan tidak boleh mengklaim ada yang dipindah ke Trash:\n{}",
                 report_jangan.join("\n")
             );
         }
@@ -730,7 +731,7 @@ mod tests {
         make(&h, "Library/Caches/Homebrew/berisi-jks/other/release.jks", 1);
         make(&h, "Library/Caches/Homebrew/bersih/deep/sub/ok.bin", 1024);
 
-        let mut item = scan::scan_rule(&h, rule("Paket", "Library/Caches/Homebrew")).unwrap();
+        let mut item = scan::scan_rule(&h, rule("Packages", "Library/Caches/Homebrew")).unwrap();
         let bad_deep = h.join("Library/Caches/Homebrew/berisi-jks/deep/sub/ok.bin");
         let ok_deep = h.join("Library/Caches/Homebrew/bersih/deep/sub/ok.bin");
         item.targets = vec![bad_deep.clone(), ok_deep.clone()];
@@ -749,7 +750,7 @@ mod tests {
         });
         assert_eq!(moved, vec![ok_deep]);
         assert!(
-            report[0].contains("1 item dipindah") && report[0].contains("1 dilewati"),
+            report[0].contains("1 item moved") && report[0].contains("1 skipped"),
             "laporan: {}",
             report[0]
         );
@@ -765,7 +766,7 @@ mod tests {
         let git_deep = h.join("Library/Caches/Homebrew/repo/deep/cache.bin");
         let ok_deep = h.join("Library/Caches/Homebrew/bersih/deep/ok.bin");
 
-        let mut custom = scan::scan_rule(&h, rule("Kustom", "Library/Caches/Homebrew")).unwrap();
+        let mut custom = scan::scan_rule(&h, rule("Custom", "Library/Caches/Homebrew")).unwrap();
         custom.targets = vec![git_deep.clone(), ok_deep.clone()];
         let err = check_target(&h, &custom, &git_deep).unwrap_err();
         assert!(
@@ -779,7 +780,7 @@ mod tests {
         });
         assert_eq!(moved_custom, vec![ok_deep.clone()]);
 
-        let mut builtin = scan::scan_rule(&h, rule("Paket", "Library/Caches/Homebrew")).unwrap();
+        let mut builtin = scan::scan_rule(&h, rule("Packages", "Library/Caches/Homebrew")).unwrap();
         builtin.targets = vec![git_deep.clone(), ok_deep.clone()];
         assert!(check_target(&h, &builtin, &git_deep).is_ok());
         let mut moved_builtin = Vec::new();
@@ -796,7 +797,7 @@ mod tests {
         make(&h, "Library/Caches/Homebrew/bersih/a.bin", 1024);
         make(&h, "Library/Caches/Other/luar.bin", 1024);
 
-        let base = scan::scan_rule(&h, rule("Paket", "Library/Caches/Homebrew")).unwrap();
+        let base = scan::scan_rule(&h, rule("Packages", "Library/Caches/Homebrew")).unwrap();
         let outside = h.join("Library/Caches/Other/luar.bin");
         let root = h.join("Library/Caches/Homebrew");
         assert!(
@@ -899,8 +900,8 @@ mod tests {
         let h = home("overlap");
         make(&h, "Library/Caches/Homebrew/a.tar", 1);
         make(&h, "Library/Caches/lain/b.tar", 1);
-        let brew = entry(&h, "brew", "Paket", "Library/Caches/Homebrew", Level::Aman);
-        let custom = entry(&h, "custom", "Kustom", "Library/Caches", Level::Cek);
+        let brew = entry(&h, "brew", "Packages", "Library/Caches/Homebrew", Level::Aman);
+        let custom = entry(&h, "custom", "Custom", "Library/Caches", Level::Cek);
         let all = [brew.clone(), custom.clone()];
         // Hanya aturan luas yang dicentang: folder milik brew tidak ikut, sisanya ikut.
         let plan = plan(&h, std::slice::from_ref(&custom), &all);
@@ -926,12 +927,12 @@ mod tests {
         make(&h, "Library/Caches/sama/a", 1);
         make(&h, "Library/Caches/besar/arsip/x", 1);
         make(&h, "Library/Caches/besar/biasa", 1);
-        let a = entry(&h, "a", "Paket", "Library/Caches/sama", Level::Aman);
-        let b = entry(&h, "b", "Kustom", "Library/Caches/sama", Level::Cek);
+        let a = entry(&h, "a", "Packages", "Library/Caches/sama", Level::Aman);
+        let b = entry(&h, "b", "Custom", "Library/Caches/sama", Level::Cek);
         let all = [a.clone(), b];
         assert!(moved_by(&h, &plan(&h, std::slice::from_ref(&a), &all)).is_empty());
-        let arsip = entry(&h, "arsip", "Sistem", "Library/Caches/besar/arsip", Level::Jangan);
-        let luas = entry(&h, "luas", "Kustom", "Library/Caches/besar", Level::Cek);
+        let arsip = entry(&h, "arsip", "System", "Library/Caches/besar/arsip", Level::Jangan);
+        let luas = entry(&h, "luas", "Custom", "Library/Caches/besar", Level::Cek);
         let all = [arsip, luas.clone()];
         let p = plan(&h, std::slice::from_ref(&luas), &all);
         assert_eq!(moved_by(&h, &p), [h.join("Library/Caches/besar/biasa")]);
@@ -943,7 +944,7 @@ mod tests {
         for rel in ["k/release.jks", "k/data", "d/old", "f", "tetap/x", "hilang"] {
             make(&h, &format!("Library/Caches/Homebrew/{rel}"), 1);
         }
-        let mut brew = entry(&h, "brew", "Paket", "Library/Caches/Homebrew", Level::Aman);
+        let mut brew = entry(&h, "brew", "Packages", "Library/Caches/Homebrew", Level::Aman);
         let plan = plan(&h, std::slice::from_ref(&brew), std::slice::from_ref(&brew));
         let root = h.join("Library/Caches/Homebrew");
         fs::remove_file(root.join("k/release.jks")).unwrap();
@@ -955,7 +956,7 @@ mod tests {
         brew.targets.push(root.join("muncul"));
         assert_eq!(moved_by(&h, &plan), [root.join("tetap")]);
         let report = execute(&h, &plan, true, |_| panic!("dry-run tidak boleh memindah"));
-        assert!(report[0].contains("1 item akan dipindah"), "{report:?}");
+        assert!(report[0].contains("1 item would move"), "{report:?}");
     }
 
     #[test]
@@ -963,7 +964,7 @@ mod tests {
         let h = home("late-jks");
         make(&h, "Library/Caches/Homebrew/a/x", 1);
         make(&h, "Library/Caches/Homebrew/b/y", 1);
-        let brew = entry(&h, "brew", "Paket", "Library/Caches/Homebrew", Level::Aman);
+        let brew = entry(&h, "brew", "Packages", "Library/Caches/Homebrew", Level::Aman);
         let plan = plan(&h, std::slice::from_ref(&brew), std::slice::from_ref(&brew));
         let root = h.join("Library/Caches/Homebrew");
         let mut moved = Vec::new();

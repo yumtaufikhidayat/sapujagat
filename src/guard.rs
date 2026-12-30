@@ -51,30 +51,30 @@ pub fn check(home: &Path, target: &Path) -> Result<(), &'static str> {
         .components()
         .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
     {
-        return Err("path mengandung . atau ..");
+        return Err("path contains . or ..");
     }
-    let rel = target.strip_prefix(home).map_err(|_| "di luar folder home")?;
+    let rel = target.strip_prefix(home).map_err(|_| "outside home directory")?;
     if rel.components().count() < 2 {
-        return Err("terlalu dekat dengan folder home");
+        return Err("too close to home directory");
     }
     if is_protected(rel) {
-        return Err("folder terlindungi");
+        return Err("protected folder");
     }
     let ext = target.extension().and_then(|e| e.to_str()).unwrap_or("");
     if ext.eq_ignore_ascii_case("jks") || ext.eq_ignore_ascii_case("keystore") {
-        return Err("keystore tidak pernah dihapus");
+        return Err("keystores are never removed");
     }
-    let meta = target.symlink_metadata().map_err(|_| "tidak bisa dibaca")?;
+    let meta = target.symlink_metadata().map_err(|_| "cannot be read")?;
     if meta.file_type().is_symlink() {
-        return Err("symlink dilewati");
+        return Err("symlink skipped");
     }
     // Folder induk tidak boleh lewat symlink ke tempat lain.
-    let parent = target.parent().ok_or("tanpa folder induk")?;
-    let real_parent = parent.canonicalize().map_err(|_| "tidak bisa dibaca")?;
-    let real_home = home.canonicalize().map_err(|_| "home tidak bisa dibaca")?;
-    let rel_parent = rel.parent().ok_or("tanpa folder induk")?;
+    let parent = target.parent().ok_or("no parent folder")?;
+    let real_parent = parent.canonicalize().map_err(|_| "cannot be read")?;
+    let real_home = home.canonicalize().map_err(|_| "home directory cannot be read")?;
+    let rel_parent = rel.parent().ok_or("no parent folder")?;
     if real_parent != real_home.join(rel_parent) {
-        return Err("lewat symlink");
+        return Err("passes through a symlink");
     }
     Ok(())
 }
@@ -88,17 +88,17 @@ pub fn check_contents(target: &Path, refuse_git: bool) -> Result<(), &'static st
         if let Some(name) = path.file_name() {
             let lower = name.to_string_lossy().to_ascii_lowercase();
             if lower.ends_with(".jks") || lower.ends_with(".keystore") {
-                return Err("berisi keystore");
+                return Err("contains a keystore");
             }
             if refuse_git && lower == ".git" {
-                return Err("berisi repo git");
+                return Err("contains a git repo");
             }
         }
-        let meta = path.symlink_metadata().map_err(|_| "isinya tidak bisa diperiksa")?;
+        let meta = path.symlink_metadata().map_err(|_| "contents cannot be inspected")?;
         if meta.file_type().is_dir() {
-            let entries = std::fs::read_dir(&path).map_err(|_| "isinya tidak bisa diperiksa")?;
+            let entries = std::fs::read_dir(&path).map_err(|_| "contents cannot be inspected")?;
             for entry in entries {
-                let entry = entry.map_err(|_| "isinya tidak bisa diperiksa")?;
+                let entry = entry.map_err(|_| "contents cannot be inspected")?;
                 stack.push(entry.path());
             }
         }
@@ -160,9 +160,9 @@ mod tests {
         make(&h, "proj/build/a/release.JKS");
         make(&h, "proj/src/.git/config");
         make(&h, "proj/out/app.apk");
-        assert_eq!(check_contents(&h.join("proj/build"), false), Err("berisi keystore"));
-        assert_eq!(check_contents(&h.join("proj/build"), true), Err("berisi keystore"));
-        assert_eq!(check_contents(&h.join("proj/src"), true), Err("berisi repo git"));
+        assert_eq!(check_contents(&h.join("proj/build"), false), Err("contains a keystore"));
+        assert_eq!(check_contents(&h.join("proj/build"), true), Err("contains a keystore"));
+        assert_eq!(check_contents(&h.join("proj/src"), true), Err("contains a git repo"));
         assert_eq!(check_contents(&h.join("proj/src"), false), Ok(()));
         assert_eq!(check_contents(&h.join("proj/out"), true), Ok(()));
         assert_eq!(check_contents(&h.join("proj/out"), false), Ok(()));
@@ -174,8 +174,8 @@ mod tests {
         make(&h, "mix/.git/config");
         make(&h, "mix/sub/release.jks");
         make(&h, "inside/.git/sub/debug.KEYSTORE");
-        assert_eq!(check_contents(&h.join("mix"), false), Err("berisi keystore"));
-        assert_eq!(check_contents(&h.join("inside"), false), Err("berisi keystore"));
+        assert_eq!(check_contents(&h.join("mix"), false), Err("contains a keystore"));
+        assert_eq!(check_contents(&h.join("inside"), false), Err("contains a keystore"));
     }
 
     #[cfg(unix)]
@@ -192,7 +192,7 @@ mod tests {
 
         assert_eq!(
             check_contents(&h.join("tidak-ada"), false),
-            Err("isinya tidak bisa diperiksa")
+            Err("contents cannot be inspected")
         );
 
         let locked = h.join("cache/terkunci/sub");
@@ -202,7 +202,7 @@ mod tests {
         let result = check_contents(&h.join("cache/terkunci"), false);
         let _ = fs::set_permissions(&locked, fs::Permissions::from_mode(0o755));
         if unreadable {
-            assert_eq!(result, Err("isinya tidak bisa diperiksa"));
+            assert_eq!(result, Err("contents cannot be inspected"));
         }
     }
 
@@ -258,17 +258,17 @@ mod tests {
 
                 assert_eq!(
                     check(&h, &folder),
-                    Err("folder terlindungi"),
+                    Err("protected folder"),
                     "folder {cased_dir} harus ditolak"
                 );
                 assert_eq!(
                     check(&h, &direct),
-                    Err("folder terlindungi"),
+                    Err("protected folder"),
                     "isi {cased_dir}/x harus ditolak"
                 );
                 assert_eq!(
                     check(&h, &nested),
-                    Err("folder terlindungi"),
+                    Err("protected folder"),
                     "isi {cased_dir}/sub/data.db harus ditolak"
                 );
             }

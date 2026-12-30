@@ -6,11 +6,9 @@
 
 A terminal-based disk cleaner for macOS and Linux (Debian, Red Hat, and their derivatives) that explains what each item is before moving anything to Trash. Built for developer caches and build artifacts including Gradle, Android Studio, Android emulators, Xcode, Kotlin/Native, Homebrew, CocoaPods, npm, Yarn, and pip.
 
-> **UI language note:** The terminal UI, CLI help, and on-screen labels are in **Indonesian**. On-screen labels are quoted verbatim throughout this documentation (for example: `AMAN`, `CEK DULU`, `JANGAN`, `MANUAL`, `kategori`, `temuan`, `penjelasan`, `konfirmasi`, `DRY-RUN`, `HAPUS SUNGGUHAN`).
-
 ![Sapu Jagat in dry-run mode: categories on the left, findings sorted by size with an opened Gradle daemon log tree and one file selected, the file's text in the preview pane on the right, the explanation panel below, and key hints at the bottom](screenshot.png)
 
-*Dry-run mode in a wide terminal: `kategori`, `temuan` with one file checked (`[x]`, so its parent shows `[-]`), and `pratinjau` showing the highlighted file.*
+*Dry-run mode in a wide terminal: `categories`, `findings` with one file checked (`[x]`, so its parent shows `[-]`), and `preview` showing the highlighted file. Note: this screenshot still shows the previous Indonesian UI.*
 
 ## Installation
 
@@ -35,10 +33,10 @@ If `sapujagat` is not found, add Cargo's bin directory to your `PATH` (`export P
 2. **Look around without changing anything** (optional): `sapujagat --scan` prints what was found.
 3. **Open the app** with `sapujagat`. It starts in **`DRY-RUN`** mode (green label in the header), so nothing can be moved yet. A `dry_run = false` line in your config changes this.
 4. **Browse.** Move with `↑`/`↓`. Press `Enter` on a finding or folder to open it. The pane on the right previews the highlighted file.
-5. **Select.** Press `Space` on a finding, folder, or file, or `Ctrl+A` for every `AMAN` item in the current category. Read the level and note first: `CEK DULU` items have consequences.
-6. **Simulate.** Press `Ctrl+C` to open `konfirmasi`, read the list of paths, then press `y`. The `Simulasi (dry-run)` dialog shows what would move. Press any other key to close it.
-7. **Turn dry-run off.** Press `Ctrl+D`; the header now says **`HAPUS SUNGGUHAN`**. Close the apps that use those folders (IDE, emulator, Simulator, Gradle daemon).
-8. **Move to Trash.** Press `Ctrl+C`, check every line in `konfirmasi` (lines marked `dilewati` will not move), then press `y`. Read the result: `Berhasil dipindah ke Trash`, `Sebagian dipindah ke Trash`, or `Tidak ada yang dipindah`, with reasons for anything left behind.
+5. **Select.** Press `Space` on a finding, folder, or file, or `Ctrl+A` for every `SAFE` item in the current category. Read the level and note first: `REVIEW` items have consequences.
+6. **Simulate.** Press `Ctrl+C` to open `confirm`, read the list of paths, then press `y`. The `Simulation (dry-run)` dialog shows what would move. Press any other key to close it.
+7. **Turn dry-run off.** Press `Ctrl+D`; the header now says **`LIVE RUN`**. Close the apps that use those folders (IDE, emulator, Simulator, Gradle daemon).
+8. **Move to Trash.** Press `Ctrl+C`, check every line in `confirm` (lines marked `skipped` will not move), then press `y`. Read the result: `Moved to Trash`, `Partly moved to Trash`, or `Nothing was moved`, with reasons for anything left behind.
 9. **Check your projects and tools.** Everything is still in Trash. To restore something, drag it back to its original folder (on macOS, Finder may not offer "Put Back").
 10. **Empty Trash** yourself to free the space: on macOS open Trash from the Dock and choose **Empty Trash** (`Shift+Cmd+Delete` in Finder); on Linux use your file manager's **Empty Trash**. This removes **everything** in Trash, not only what Sapu Jagat moved, and cannot be undone.
 
@@ -56,17 +54,17 @@ sapujagat --help     # Print CLI help (-h)
 
 ## Screen layout
 
-- **Header:** totals, mode (`DRY-RUN` or `HAPUS SUNGGUHAN`), Claude status, and disk usage of the volume that holds `HOME`. Sizes are 1024-based, so they can differ from Finder.
-- **`kategori`** (left) filters the findings. **`temuan`** lists them by size and opens as a tree down to single files. **`penjelasan`** explains the highlighted row. A `+` after a size means some entries could not be read.
-- **`pratinjau`** is open from the start and follows the highlighted row. For files it shows text (first 64 KB) or, for binaries, only information; for folders and findings it shows the description. Secrets are hidden and symlinks are not followed. **Every file you highlight is read and shown on screen**, so take care when sharing your screen.
+- **Header:** totals, mode (`DRY-RUN` or `LIVE RUN`), Claude status, and disk usage of the volume that holds `HOME`. Sizes are 1024-based, so they can differ from Finder.
+- **`categories`** (left) filters the findings. **`findings`** lists them by size and opens as a tree down to single files. **`details`** explains the highlighted row. A `+` after a size means some entries could not be read.
+- **`preview`** is open from the start and follows the highlighted row. For files it shows text (first 64 KB) or, for binaries, only information; for folders and findings it shows the description. Secrets are hidden and symlinks are not followed. **Every file you highlight is read and shown on screen**, so take care when sharing your screen.
 
 | Terminal width | Layout |
 | --- | --- |
-| 140 columns or more | `temuan`, `pratinjau`, and chat side by side |
-| 100 to 139 | `pratinjau` on the right; chat opens below it |
-| Under 100 | `pratinjau` below the list, replacing `penjelasan`; chat covers the screen |
+| 140 columns or more | `findings`, `preview`, and chat side by side |
+| 100 to 139 | `preview` on the right; chat opens below it |
+| Under 100 | `preview` below the list, replacing `details`; chat covers the screen |
 
-Long names in `temuan` scroll sideways with `Shift+←/→` (or a horizontal trackpad swipe, if your terminal sends it); checkboxes, levels, and sizes stay in place. Mouse clicks and the scroll wheel work too.
+Long names in `findings` scroll sideways with `Shift+←/→` (or a horizontal trackpad swipe, if your terminal sends it); checkboxes, levels, and sizes stay in place. Mouse clicks and the scroll wheel work too.
 
 ## Keys
 
@@ -75,28 +73,28 @@ The footer always shows the keys for the panel that has focus. `Ctrl` is the def
 | Key | Action |
 | --- | --- |
 | `↑`/`↓` or `k`/`j` | Move in the list; scroll the preview or a dialog |
-| `←`/`→` | Focus `kategori` or `temuan` |
+| `←`/`→` | Focus `categories` or `findings` |
 | `Shift+←/→` | Scroll long names |
 | `Enter` | Open or close a folder; on a file, reopen the preview if closed |
 | `Space` | Select or unselect the highlighted row |
-| `Tab` | Cycle `temuan`, `pratinjau`, and chat. With the preview and chat closed, next category |
+| `Tab` | Cycle `findings`, `preview`, and chat. With the preview and chat closed, next category |
 | `Shift+Tab` | Previous category |
-| `Esc` | From `temuan`, close chat first, then the preview; from a panel, close that panel |
-| `Ctrl+A` | Select or unselect all `AMAN` items in the category |
-| `Ctrl+C` | Open `konfirmasi` |
+| `Esc` | From `findings`, close chat first, then the preview; from a panel, close that panel |
+| `Ctrl+A` | Select or unselect all `SAFE` items in the category |
+| `Ctrl+C` | Open `confirm` |
 | `Ctrl+D` | Turn dry-run off or on |
 | `Ctrl+R` | Rescan (clears the selection) |
 | `Shift+?` | Open or go to chat |
 | `Ctrl+Q` | Quit |
 
-Selection and action keys do nothing while the preview or chat has focus (press `Tab` to go back); `Space` needs `temuan`.
+Selection and action keys do nothing while the preview or chat has focus (press `Tab` to go back); `Space` needs `findings`.
 
 ## Choosing what to remove
 
-`[x]` means the whole row is selected, `[-]` only part of it, and ` - ` that it cannot be selected (`JANGAN`/`MANUAL` findings, symlinks, and `.jks`/`.keystore` files).
+`[x]` means the whole row is selected, `[-]` only part of it, and ` - ` that it cannot be selected (`KEEP`/`MANUAL` findings, symlinks, and `.jks`/`.keystore` files).
 
 - Checking a folder moves the whole folder. Unchecking something inside splits it: only the remaining listed paths move.
-- **`konfirmasi` is the exact list.** Execution moves only those paths. A path that changed after `konfirmasi` opened is skipped (`berubah sejak konfirmasi`).
+- **`confirm` is the exact list.** Execution moves only those paths. A path that changed after `confirm` opened is skipped (`changed since confirmation`).
 - **Unchecked wins where rules overlap:** a checked folder that contains another, unchecked finding moves only the rest. A path belongs to the finding with the deepest folder that contains it.
 - If a top-level entry contains a `.jks` or `.keystore` anywhere, everything checked inside it is skipped. Custom rules do the same for `.git`.
 - Only a plain lowercase `y` confirms.
@@ -113,7 +111,7 @@ Run `sapujagat --init` to create `~/.config/sapujagat/config.toml` (see [config.
 
 ## Safety
 
-Every built-in finding has a hardcoded level (`AMAN`, `CEK DULU`, `JANGAN`, `MANUAL`), never decided by AI. Sapu Jagat starts in dry-run, moves only to the OS Trash, and never deletes permanently or empties Trash.
+Every built-in finding has a hardcoded level (`SAFE`, `REVIEW`, `KEEP`, `MANUAL`), never decided by AI. Sapu Jagat starts in dry-run, moves only to the OS Trash, and never deletes permanently or empties Trash.
 
 Important limits:
 
@@ -129,7 +127,7 @@ See [docs/SAFETY.md](docs/SAFETY.md) for the full details.
 `Shift+?` asks your locally installed [Claude Code](https://code.claude.com/docs/en/setup) about the highlighted finding, using your own account and quota. It runs isolated, with all tools disabled.
 
 - **Sent:** your question, the finding's name, paths, size, level and note, recent questions and answers, and (by default) the names, sizes, and dates of its 20 largest entries. File contents and preview text are never sent.
-- **Names are visible to Claude.** Common credential names are replaced, but the filter is not exhaustive. `JANGAN`/`MANUAL` findings and symlinked folders are never listed. Set `share_listing = false` to send no listing.
+- **Names are visible to Claude.** Common credential names are replaced, but the filter is not exhaustive. `KEEP`/`MANUAL` findings and symlinked folders are never listed. Set `share_listing = false` to send no listing.
 - **Not logged in or not installed:** `Enter` sends nothing and keeps your text. Run `claude` in another terminal and log in, press `Enter` to re-check, then `Enter` again to send.
 - **Turn it off** with `enabled = false` under `[ai]`.
 

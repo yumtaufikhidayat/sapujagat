@@ -260,7 +260,7 @@ impl TreeState {
                     id: RowId::Status { parent: parent.clone() },
                     item_idx,
                     depth,
-                    kind: TreeRowKind::Status("memindai..."),
+                    kind: TreeRowKind::Status("scanning..."),
                 });
             }
             Some(LoadState::Unreadable) => {
@@ -268,7 +268,7 @@ impl TreeState {
                     id: RowId::Status { parent: parent.clone() },
                     item_idx,
                     depth,
-                    kind: TreeRowKind::Status("tidak bisa dibaca"),
+                    kind: TreeRowKind::Status("unreadable"),
                 });
             }
             Some(LoadState::Ready(children)) if children.is_empty() => {
@@ -276,7 +276,7 @@ impl TreeState {
                     id: RowId::Status { parent: parent.clone() },
                     item_idx,
                     depth,
-                    kind: TreeRowKind::Status("kosong"),
+                    kind: TreeRowKind::Status("empty"),
                 });
             }
             Some(LoadState::Ready(children)) => {
