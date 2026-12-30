@@ -6,9 +6,9 @@
 
 A terminal-based disk cleaner for macOS and Linux (Debian, Red Hat, and their derivatives) that explains what each item is before moving anything to Trash. Built for developer caches and build artifacts including Gradle, Android Studio, Android emulators, Xcode, Kotlin/Native, Homebrew, CocoaPods, npm, Yarn, and pip.
 
-![Sapu Jagat in dry-run mode: categories on the left, findings sorted by size with an opened Gradle daemon log tree and one file selected, the file's text in the preview pane on the right, the explanation panel below, and key hints at the bottom](screenshot.png)
+![Sapu Jagat in dry-run mode: categories on the left, findings sorted by size with the Gradle daemon logs opened as a tree and one file highlighted, that file's text in the preview pane on the right, the details panel below, and key hints at the bottom](screenshot.png)
 
-*Dry-run mode in a wide terminal: `categories`, `findings` with one file checked (`[x]`, so its parent shows `[-]`), and `preview` showing the highlighted file. Note: this screenshot still shows the previous Indonesian UI.*
+*Dry-run mode in a wide terminal: `categories`, `findings` with a folder opened down to single files and nothing selected yet, `preview` showing the highlighted file, and `details` below.*
 
 ## Installation
 
