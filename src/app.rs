@@ -5700,8 +5700,6 @@ mod tests {
 
     #[cfg(unix)]
     fn fake_ask_script(home: &std::path::Path) -> (String, PathBuf) {
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = home.join("_fake_claude");
         let out = dir.join("out");
         fs::create_dir_all(&out).unwrap();
@@ -5727,8 +5725,7 @@ mod tests {
              exit 0\n",
             out = esc(&out.display().to_string()),
         );
-        fs::write(&script, body).unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        ai::write_test_script(&script, &body);
         (script.display().to_string(), out)
     }
 
@@ -6184,8 +6181,6 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn app_passes_configured_model_to_command() {
-        use std::os::unix::fs::PermissionsExt;
-
         let home = fake_home("ai-model-passthrough");
         let dir = home.join("_fake_model_claude");
         let out = dir.join("out");
@@ -6215,8 +6210,7 @@ mod tests {
              exit 0\n",
             out = esc(&out.display().to_string()),
         );
-        fs::write(&script, body).unwrap();
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        ai::write_test_script(&script, &body);
 
         let read_call_args = |call: usize| -> Vec<String> {
             let argc: usize = fs::read_to_string(out.join(format!("call.{call}.argc")))
@@ -8392,8 +8386,7 @@ mod tests {
         let script = home.join("claude-tiruan");
         // Hanya panggilan tanya (-p) yang mencatat prompt; `auth status` tidak boleh menimpanya.
         let body = format!("#!/bin/sh\n[ \"$1\" = -p ] && cat > '{}'\necho ok\n", out.display());
-        fs::write(&script, body).unwrap();
-        fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ai::write_test_script(&script, &body);
         app.cfg.ai.enabled = true;
         app.cfg.ai.share_listing = true;
         app.cfg.ai.command = script.to_string_lossy().into_owned();
@@ -8960,8 +8953,7 @@ mod tests {
             "#!/bin/sh\nif [ \"$1\" = -p ]; then cat >> '{h}/prompt.txt'; echo jawaban; exit 0; fi\nsleep 0.2\nif [ -f '{h}/sudah-login' ]; then echo '{{\"loggedIn\": true}}'; exit 0; fi\necho '{{\"loggedIn\": false}}'\nexit 1\n",
             h = home.display()
         );
-        fs::write(&script, body).unwrap();
-        fs::set_permissions(&script, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+        ai::write_test_script(&script, &body);
         app.cfg.ai.enabled = true;
         app.cfg.ai.share_listing = true;
         app.cfg.ai.command = script.to_string_lossy().into_owned();

@@ -276,6 +276,22 @@ pub fn ask(home: &Path, command: &str, model: &str, prompt: &str) -> Result<Stri
     }
 }
 
+/// Menulis skrip uji lewat proses terpisah agar proses uji tidak pernah membuka fd tulisnya (ETXTBSY).
+#[cfg(test)]
+pub(crate) fn write_test_script(path: &Path, body: &str) {
+    let mut child = Command::new("/bin/sh")
+        .args(["-c", r#"cat > "$1" && chmod 755 "$1""#, "sh"])
+        .arg(path)
+        .stdin(Stdio::piped())
+        .spawn()
+        .expect("gagal menjalankan /bin/sh");
+    let mut stdin = child.stdin.take().unwrap();
+    stdin.write_all(body.as_bytes()).unwrap();
+    drop(stdin);
+    let status = child.wait().unwrap();
+    assert!(status.success(), "skrip {}: {status}", path.display());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,7 +321,6 @@ mod tests {
 
     #[cfg(unix)]
     fn fake_claude(bin_dir: &Path, out_dir: &Path, exit_code: i32, stdout: &str, stderr: &str) -> String {
-        use std::os::unix::fs::PermissionsExt;
         std::fs::create_dir_all(bin_dir).unwrap();
         std::fs::create_dir_all(out_dir).unwrap();
         let script = bin_dir.join("fake-claude.sh");
@@ -331,8 +346,7 @@ mod tests {
             stdout = esc(stdout),
             stderr = esc(stderr),
         );
-        std::fs::write(&script, body).unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
+        write_test_script(&script, &body);
         script.display().to_string()
     }
 
