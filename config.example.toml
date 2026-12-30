@@ -1,0 +1,40 @@
+# Salin ke ~/.config/sapujagat/config.toml, atau jalankan: sapujagat --init
+# Semua bagian boleh dihapus, nilainya kembali ke bawaan.
+
+# true = hanya simulasi. Bisa diganti saat aplikasi jalan dengan tombol d.
+dry_run = true
+
+[theme]
+preset = "catppuccin-mocha" # catppuccin-mocha, gruvbox, terminal
+# accent = "#a6e3a1"
+
+[keys]
+# Tulisan di layar. Ganti ke "Cmd" hanya kalau terminalmu meneruskan tombol Cmd ke aplikasi.
+modifier = "Ctrl"
+# Huruf quit, select_safe, clean, dry_run, dan rescan dipakai bersama Ctrl/Cmd.
+quit = "q"
+up = "k"
+down = "j"
+toggle = " "
+select_safe = "a"
+clean = "c"
+dry_run = "d"
+rescan = "r"
+ask = "?"
+
+[ai]
+enabled = true
+command = "claude"
+# Model AI (mis. "sonnet", "haiku"); kosong ("") = pakai default Claude.
+model = "sonnet"
+# true = ikut mengirim daftar isi terbesar folder (nama, ukuran, tanggal) saat bertanya ke AI.
+share_listing = true
+
+[rules]
+disable = [] # contoh: ["yarn", "pip"]
+
+# Folder tambahan milikmu. Selalu berlevel CEK DULU.
+# [[rules.custom]]
+# name = "Build proyek lama"
+# path = "~/Projects/proyek-lama/build"
+# note = "Hasil build."
