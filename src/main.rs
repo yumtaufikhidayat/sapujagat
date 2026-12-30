@@ -12,6 +12,9 @@ mod select;
 mod tree;
 mod ui;
 
+#[cfg(test)]
+mod english_test;
+
 use app::App;
 use ratatui::crossterm::event::{self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind};
 use ratatui::crossterm::event::{KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags};
@@ -22,12 +25,12 @@ use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
 
-const HELP: &str = "Sapu Jagat: pembersih macOS dan Linux berbasis terminal
+const HELP: &str = "Sapu Jagat: terminal-based cleaner for macOS and Linux
 
-PAKAI
-  sapujagat              buka tampilan interaktif
-  sapujagat --scan       cetak hasil pindai saja, tidak menghapus apa pun
-  sapujagat --init       buat ~/.config/sapujagat/config.toml
+USAGE
+  sapujagat              open the interactive terminal UI
+  sapujagat --scan       print scan results only, without removing anything
+  sapujagat --init       create ~/.config/sapujagat/config.toml
   sapujagat --version
   sapujagat --help";
 
@@ -39,9 +42,9 @@ fn main() {
 }
 
 fn run() -> Result<(), String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME tidak diset")?;
+    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("HOME is not set")?;
     if !home.is_absolute() || home.parent().is_none() {
-        return Err("HOME tidak valid".into());
+        return Err("invalid HOME".into());
     }
     let config_path = home.join(".config/sapujagat/config.toml");
     let arg = std::env::args().nth(1);
@@ -50,12 +53,12 @@ fn run() -> Result<(), String> {
         Some("--version" | "-V") => println!("sapujagat {}", env!("CARGO_PKG_VERSION")),
         Some("--init") => {
             if config_path.exists() {
-                return Err(format!("{} sudah ada, tidak ditimpa", config_path.display()));
+                return Err(format!("{} already exists, not overwritten", config_path.display()));
             }
-            let dir = config_path.parent().ok_or("path config tidak valid")?;
+            let dir = config_path.parent().ok_or("invalid config path")?;
             std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
             std::fs::write(&config_path, config::EXAMPLE).map_err(|e| e.to_string())?;
-            println!("Dibuat: {}", config_path.display());
+            println!("Created: {}", config_path.display());
         }
         Some("--scan") => {
             for rule in config::load(&config_path)?.rules() {
@@ -69,7 +72,7 @@ fn run() -> Result<(), String> {
                 }
             }
         }
-        Some(other) => return Err(format!("opsi tidak dikenal: {other}\n\n{HELP}")),
+        Some(other) => return Err(format!("unknown option: {other}\n\n{HELP}")),
         None => {
             let app = App::new(config::load(&config_path)?, home);
             let terminal = ratatui::init();
@@ -127,7 +130,7 @@ mod tests {
         );
 
         let usage_lines: Vec<&str> = lines
-            .skip_while(|line| line.trim() != "PAKAI")
+            .skip_while(|line| line.trim() != "USAGE")
             .skip(1)
             .filter(|line| !line.trim().is_empty())
             .collect();

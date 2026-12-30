@@ -38,22 +38,22 @@ pub fn load(home: &Path, path: &Path) -> Preview {
         body: Body::Refused(why),
     };
     let Ok(rel) = path.strip_prefix(home) else {
-        return refused("di luar folder home");
+        return refused("outside home directory");
     };
     let Ok(meta) = path.symlink_metadata() else {
-        return refused("tidak bisa dibaca");
+        return refused("cannot be read");
     };
     if meta.file_type().is_symlink() {
-        return refused("symlink tidak diikuti");
+        return refused("symlinks are not followed");
     }
     if !meta.is_file() {
-        return refused("bukan file biasa");
+        return refused("not a regular file");
     }
     // Folder induk tidak boleh lewat symlink.
     let real_parent = path.parent().and_then(|p| p.canonicalize().ok());
     let expected = home.canonicalize().ok().zip(rel.parent()).map(|(h, r)| h.join(r));
     if real_parent.is_none() || real_parent != expected {
-        return refused("lewat symlink");
+        return refused("passes through a symlink");
     }
     let info = |body| Preview {
         bytes: meta.len(),
@@ -65,14 +65,14 @@ pub fn load(home: &Path, path: &Path) -> Preview {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     if listing::is_sensitive(&name) {
-        return info(Body::Hidden("keystore atau kredensial"));
+        return info(Body::Hidden("keystore or credential"));
     }
     let Ok(file) = open(path, &meta) else {
-        return info(Body::Refused("tidak bisa dibaca"));
+        return info(Body::Refused("cannot be read"));
     };
     let mut data = Vec::new();
     if file.take(LIMIT as u64 + 1).read_to_end(&mut data).is_err() {
-        return info(Body::Refused("tidak bisa dibaca"));
+        return info(Body::Refused("cannot be read"));
     }
     let truncated = data.len() > LIMIT;
     data.truncate(LIMIT);
@@ -88,7 +88,7 @@ pub fn load(home: &Path, path: &Path) -> Preview {
         Err(_) => return info(Body::Binary),
     };
     if text.contains("PRIVATE KEY-----") {
-        return info(Body::Hidden("berisi kunci privat"));
+        return info(Body::Hidden("contains a private key"));
     }
     info(Body::Text {
         lines: text.lines().map(clean_line).collect(),
@@ -101,7 +101,7 @@ fn open(path: &Path, checked: &std::fs::Metadata) -> std::io::Result<File> {
     let file = OpenOptions::new().read(true).custom_flags(O_NONBLOCK).open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() || meta.dev() != checked.dev() || meta.ino() != checked.ino() {
-        return Err(std::io::Error::other("file berubah"));
+        return Err(std::io::Error::other("file changed"));
     }
     Ok(file)
 }

@@ -2,7 +2,7 @@
 name = "sapujagat"
 version = "0.1.0"
 edition = "2021"
-description = "Pembersih macOS dan Linux berbasis terminal yang menjelaskan dulu sebelum menghapus"
+description = "Terminal-based cleaner for macOS and Linux that explains before removing"
 license = "MIT"
 repository = "https://github.com/yumtaufikhidayat/sapujagat"
 

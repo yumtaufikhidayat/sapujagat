@@ -12,7 +12,7 @@ pub struct Entry {
 
 const MAX_ENTRIES: usize = 20;
 const MAX_NAME_CHARS: usize = 100;
-const REDACTED: &str = "[nama disembunyikan]";
+const REDACTED: &str = "[name hidden]";
 
 const SENSITIVE_EXTS: &[&str] = &[
     "jks",
@@ -208,7 +208,7 @@ mod tests {
     fn scan_dir(home: &Path, rel: &str) -> Item {
         let rule = Rule {
             id: "uji-listing".into(),
-            category: "Paket".into(),
+            category: "Packages".into(),
             name: "Cache Uji".into(),
             path: rel.into(),
             level: Level::Aman,
@@ -387,7 +387,7 @@ mod tests {
                 sensitive.len() + benign.len(),
                 "batch {tag}: semua entri non-symlink harus hadir: {names:?}"
             );
-            let hidden = names.iter().filter(|&&n| n == "[nama disembunyikan]").count();
+            let hidden = names.iter().filter(|&&n| n == "[name hidden]").count();
             assert_eq!(
                 hidden,
                 sensitive.len(),
@@ -454,7 +454,7 @@ mod tests {
         assert!(names.contains(&"a".repeat(100).as_str()), "dapat: {names:?}");
         assert!(names.contains(&"é".repeat(100).as_str()), "dapat: {names:?}");
         assert!(
-            names.contains(&"[nama disembunyikan]"),
+            names.contains(&"[name hidden]"),
             "nama panjang berekstensi .pem tetap harus disembunyikan: {names:?}"
         );
         assert!(

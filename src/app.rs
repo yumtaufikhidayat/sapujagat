@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver};
 use std::thread;
 
-pub const ALL: &str = "Semua";
+pub const ALL: &str = "All";
 pub const WIDE_CHAT_WIDTH: u16 = 100;
 const NAME_STEP: isize = 4;
 
@@ -48,26 +48,27 @@ impl ReportView {
 
     /// Judul dan isi mengikuti kenyataan: berhasil hanya kalau semuanya pindah.
     pub fn from_outcome(outcome: &clean::Outcome) -> Self {
-        const NOTE: &str = "Ruang baru lega setelah Trash dikosongkan.";
+        const NOTE: &str = "Disk space is freed only after Trash is emptied.";
         let size = human(outcome.bytes);
         let count = outcome.moved;
+        let noun = if count == 1 { "item" } else { "items" };
         let problems = &outcome.problems;
         let (title, mut lines, heading) = if outcome.dry_run {
-            let mut first = format!("{count} item akan dipindah ke Trash ({size})");
+            let mut first = format!("{count} {noun} would move to Trash ({size})");
             if let Some((_, why)) = problems.first() {
-                first.push_str(&format!(", {} dilewati ({why})", problems.len()));
+                first.push_str(&format!(", {} skipped ({why})", problems.len()));
             }
-            let lines = vec![first, "Tidak ada yang dipindah. Ini hanya simulasi.".into()];
-            ("Simulasi (dry-run)", lines, "Akan dilewati:")
+            let lines = vec![first, "Nothing was moved. This is only a simulation.".into()];
+            ("Simulation (dry-run)", lines, "Would be skipped:")
         } else if count == 0 {
-            let lines = vec!["Tidak ada file yang dipindah.".into()];
-            ("Tidak ada yang dipindah", lines, "Dilewati atau gagal:")
+            let lines = vec!["No files were moved.".into()];
+            ("Nothing was moved", lines, "Skipped or failed:")
         } else if problems.is_empty() {
-            let lines = vec![format!("{count} item, {size}"), NOTE.into()];
-            ("Berhasil dipindah ke Trash", lines, "")
+            let lines = vec![format!("{count} {noun}, {size}"), NOTE.into()];
+            ("Moved to Trash", lines, "")
         } else {
-            let lines = vec![format!("{count} item, {size} dipindah."), NOTE.into()];
-            ("Sebagian dipindah ke Trash", lines, "Dilewati atau gagal:")
+            let lines = vec![format!("{count} {noun}, {size} moved."), NOTE.into()];
+            ("Partly moved to Trash", lines, "Skipped or failed:")
         };
         if !problems.is_empty() {
             lines.push(String::new());
@@ -435,8 +436,8 @@ impl App {
         }
         if failed {
             self.mode = Mode::Report(ReportView::new(
-                "Tidak ada yang dipindah",
-                vec!["Konfirmasi dibatalkan: pemeriksaan gagal. Tidak ada yang dipindah.".into()],
+                "Nothing was moved",
+                vec!["Confirmation cancelled: check failed. Nothing was moved.".into()],
             ));
         }
         self.sync_preview();
@@ -477,7 +478,7 @@ impl App {
         let done = self.pending.as_ref().and_then(|(_, _, rx)| match rx.try_recv() {
             Ok(result) => Some(result),
             Err(TryRecvError::Empty) => None,
-            Err(TryRecvError::Disconnected) => Some(Err("Proses tanya jawab berhenti.".into())),
+            Err(TryRecvError::Disconnected) => Some(Err("Chat process stopped unexpectedly.".into())),
         });
         if let Some(result) = done {
             if let Some(rx) = self.pending_listed_rx.take() {
@@ -509,7 +510,7 @@ impl App {
 
     pub fn categories(&self) -> Vec<String> {
         let mut out = vec![ALL.to_string()];
-        for c in ["Android", "Xcode", "Paket", "Sistem", "Kustom"] {
+        for c in ["Android", "Xcode", "Packages", "System", "Custom"] {
             if self.items.iter().any(|i| i.rule.category == c) {
                 out.push(c.into());
             }
@@ -568,10 +569,10 @@ impl App {
         let row = rows.get(self.cursor)?;
         let item = visible.get(row.item_idx)?;
         if row.file_path().is_some() {
-            return Some("Lihat");
+            return Some("View ");
         }
         let (_, open) = row.expandable_key(item)?;
-        Some(if open { "Tutup" } else { "Buka " })
+        Some(if open { "Close" } else { "Open " })
     }
 
     fn current_file(&self) -> Option<PathBuf> {
@@ -923,7 +924,7 @@ impl App {
 
     fn send_question(&mut self, question: String) {
         let item = self.current().cloned();
-        let name = item.as_ref().map_or_else(|| "umum".into(), |i| i.rule.name.clone());
+        let name = item.as_ref().map_or_else(|| "general".into(), |i| i.rule.name.clone());
         let home = self.home.clone();
         let command = self.cfg.ai.command.clone();
         let model = self.cfg.ai.model.clone();
@@ -1328,7 +1329,7 @@ mod tests {
 
         let rule = Rule {
             id: "uji-brew".into(),
-            category: "Paket".into(),
+            category: "Packages".into(),
             name: "Cache Homebrew".into(),
             path: "Library/Caches/Homebrew".into(),
             level: Level::Aman,
@@ -1381,8 +1382,8 @@ mod tests {
             .unwrap_or_else(|| panic!("popup konfirmasi harus menampilkan entri aaa-kunci:\n{screen}"));
         let lower = keystore_line.to_lowercase();
         assert!(
-            lower.contains("dilewati") && lower.contains("berisi keystore"),
-            "baris aaa-kunci harus menyebut 'dilewati' dan 'berisi keystore', dapat: {keystore_line}"
+            lower.contains("skipped") && lower.contains("contains a keystore"),
+            "baris aaa-kunci harus menyebut 'skipped' dan 'contains a keystore', dapat: {keystore_line}"
         );
     }
 
@@ -1469,12 +1470,12 @@ mod tests {
             make_item(&home, "android-1", "Android", "Android Cache 1", 900_000),
             make_item(&home, "android-2", "Android", "Android Cache 2", 800_000),
             make_item(&home, "android-3", "Android", "Android Cache 3", 700_000),
-            make_item(&home, "paket-1", "Paket", "Paket Cache 1", 600_000),
-            make_item(&home, "paket-2", "Paket", "Paket Cache 2", 500_000),
-            make_item(&home, "paket-3", "Paket", "Paket Cache 3", 400_000),
-            make_item(&home, "sistem-1", "Sistem", "Sistem Cache 1", 300_000),
-            make_item(&home, "sistem-2", "Sistem", "Sistem Cache 2", 200_000),
-            make_item(&home, "sistem-3", "Sistem", "Sistem Cache 3", 100_000),
+            make_item(&home, "paket-1", "Packages", "Paket Cache 1", 600_000),
+            make_item(&home, "paket-2", "Packages", "Paket Cache 2", 500_000),
+            make_item(&home, "paket-3", "Packages", "Paket Cache 3", 400_000),
+            make_item(&home, "sistem-1", "System", "Sistem Cache 1", 300_000),
+            make_item(&home, "sistem-2", "System", "Sistem Cache 2", 200_000),
+            make_item(&home, "sistem-3", "System", "Sistem Cache 3", 100_000),
         ];
         app.category = 0;
         app.cursor = 0;
@@ -1890,21 +1891,21 @@ mod tests {
         let default_rect = footer_rect(&default_buf, &default_areas);
         let default_footer = rect_text(&default_buf, default_rect);
         assert!(
-            default_footer.contains("Shift+?  Chat dengan AI"),
-            "footer dengan konfigurasi bawaan harus memuat 'Shift+?  Chat dengan AI':\n{default_footer}"
+            default_footer.contains("Shift+?  Chat with AI"),
+            "footer dengan konfigurasi bawaan harus memuat 'Shift+?  Chat with AI':\n{default_footer}"
         );
         assert!(
             !default_footer.contains("Shift+?:"),
             "footer dengan konfigurasi bawaan tidak boleh memakai titik dua setelah tombol:\n{default_footer}"
         );
         assert!(
-            !default_footer.contains("Bantuan"),
-            "footer dengan konfigurasi bawaan tidak boleh memuat 'Bantuan':\n{default_footer}"
+            !default_footer.contains("Help"),
+            "footer dengan konfigurasi bawaan tidak boleh memuat 'Help':\n{default_footer}"
         );
         assert_key_hint_pairs(
             &default_buf,
             default_rect,
-            &[("Shift+?", "Chat dengan AI")],
+            &[("Shift+?", "Chat with AI")],
             false,
             "footer bawaan",
         );
@@ -1915,21 +1916,21 @@ mod tests {
         let custom_rect = footer_rect(&custom_buf, &custom_areas);
         let custom_footer = rect_text(&custom_buf, custom_rect);
         assert!(
-            custom_footer.contains("h  Chat dengan AI"),
-            "footer dengan cfg.keys.ask='h' harus memuat 'h  Chat dengan AI':\n{custom_footer}"
+            custom_footer.contains("h  Chat with AI"),
+            "footer dengan cfg.keys.ask='h' harus memuat 'h  Chat with AI':\n{custom_footer}"
         );
         assert!(
             !custom_footer.contains("h:"),
             "footer dengan cfg.keys.ask='h' tidak boleh memakai titik dua setelah tombol:\n{custom_footer}"
         );
         assert!(
-            !custom_footer.contains("Bantuan"),
-            "footer dengan cfg.keys.ask='h' tidak boleh memuat 'Bantuan':\n{custom_footer}"
+            !custom_footer.contains("Help"),
+            "footer dengan cfg.keys.ask='h' tidak boleh memuat 'Help':\n{custom_footer}"
         );
         assert_key_hint_pairs(
             &custom_buf,
             custom_rect,
-            &[("h", "Chat dengan AI")],
+            &[("h", "Chat with AI")],
             false,
             "footer kustom ask='h'",
         );
@@ -1943,25 +1944,25 @@ mod tests {
     ];
 
     const DEFAULT_FOOTER_PAIRS: [(&str, &str); 12] = [
-        ("↑/↓ (k/j)", "Gerak di panel aktif"),
-        ("←/→", "Pindah panel (kategori/temuan)"),
-        ("Enter", "Buka"),
-        ("Spasi", "Pilih"),
-        ("Ctrl+A", "Pilih semua aman"),
-        ("Ctrl+C", "Bersihkan"),
-        ("Ctrl+D", "Matikan dry-run"),
-        ("Shift+?", "Chat dengan AI"),
-        ("Shift+←/→", "Geser nama"),
-        ("Tab", "Kategori"),
-        ("Ctrl+R", "Pindai"),
-        ("Ctrl+Q", "Keluar"),
+        ("↑/↓ (k/j)", "Move in active panel"),
+        ("←/→", "Switch panel (categories/findings)"),
+        ("Enter", "Open"),
+        ("Space", "Select"),
+        ("Ctrl+A", "Select all safe"),
+        ("Ctrl+C", "Clean"),
+        ("Ctrl+D", "Disable dry-run"),
+        ("Shift+?", "Chat with AI"),
+        ("Shift+←/→", "Scroll names"),
+        ("Tab", "Categories"),
+        ("Ctrl+R", "Rescan"),
+        ("Ctrl+Q", "Quit"),
     ];
 
     const CHAT_PAIRS: [(&str, &str); 4] = [
-        ("Enter", "Kirim"),
-        ("↑/↓", "Gulir"),
-        ("Esc", "Tutup"),
-        ("Ctrl+Delete", "Hapus"),
+        ("Enter", "Send"),
+        ("↑/↓", "Scroll"),
+        ("Esc", "Close"),
+        ("Ctrl+Delete", "Clear"),
     ];
 
     const HORIZONTAL_BORDER_GLYPHS: [&str; 14] = ["─", "━", "╭", "╮", "╰", "╯", "┌", "┐", "└", "┘", "┏", "┓", "┗", "┛"];
@@ -2281,7 +2282,7 @@ mod tests {
         let top_rights = ["╮", "┐", "┓"];
         for y in 0..buf.area.height {
             let row: String = (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect();
-            if let Some(byte_pos) = row.find("chat Claude") {
+            if let Some(byte_pos) = row.find("Claude chat") {
                 let title_x = row[..byte_pos].chars().count() as u16;
                 let left_x = (0..=title_x).rev().find(|&x| top_lefts.contains(&buf[(x, y)].symbol()));
                 let right_x = (title_x..buf.area.width).find(|&x| top_rights.contains(&buf[(x, y)].symbol()));
@@ -2291,7 +2292,7 @@ mod tests {
             }
         }
         panic!(
-            "jendela chat dengan judul 'chat Claude' tidak ditemukan:\n{}",
+            "jendela chat dengan judul 'Claude chat' tidak ditemukan:\n{}",
             rect_text(buf, buf.area)
         );
     }
@@ -2318,7 +2319,7 @@ mod tests {
 
         let rule = Rule {
             id: "uji-brew".into(),
-            category: "Paket".into(),
+            category: "Packages".into(),
             name: "Cache Homebrew".into(),
             path: "Library/Caches/Homebrew".into(),
             level: Level::Aman,
@@ -2351,7 +2352,7 @@ mod tests {
             app.tick();
             thread::sleep(Duration::from_millis(5));
         }
-        app.items = vec![make_item(&home, "paket-1", "Paket", "Cache Paket", 600_000)];
+        app.items = vec![make_item(&home, "paket-1", "Packages", "Cache Paket", 600_000)];
         app.on_key(press(KeyCode::Char('?')));
         while app.checking.is_some() {
             app.tick();
@@ -2371,16 +2372,16 @@ mod tests {
         let mut found = None;
         'search: for y in inner.y..inner.bottom() {
             for x_tekan in inner.x..inner.right() {
-                if let Some(x_after_tekan) = row_matches_at(buf, y, x_tekan, inner.right(), "Tekan") {
+                if let Some(x_after_tekan) = row_matches_at(buf, y, x_tekan, inner.right(), "Press") {
                     found = Some((y, x_tekan, x_after_tekan));
                     break 'search;
                 }
             }
         }
         let (y, x_tekan, x_after_tekan) =
-            found.unwrap_or_else(|| panic!("{context}: teks 'Tekan' tidak ditemukan di popup hasil:\n{plain}"));
+            found.unwrap_or_else(|| panic!("{context}: teks 'Press' tidak ditemukan di popup hasil:\n{plain}"));
 
-        assert_label_cells(buf, y, x_tekan, x_after_tekan, "Tekan", context);
+        assert_label_cells(buf, y, x_tekan, x_after_tekan, "Press", context);
 
         let x_chip = if x_after_tekan < inner.right()
             && buf[(x_after_tekan, y)].symbol() == " "
@@ -2393,16 +2394,14 @@ mod tests {
         {
             x_after_tekan + 1
         } else {
-            panic!(
-                "{context}: setelah 'Tekan' harus langsung diikuti chip ' tombol apa saja ' pada baris yang sama:\n{plain}"
-            );
+            panic!("{context}: setelah 'Press' harus langsung diikuti chip ' any key ' pada baris yang sama:\n{plain}");
         };
 
-        let x_after_chip = assert_chip_cells(buf, inner, y, x_chip, "tombol apa saja", require_fg_ne_bg, context);
+        let x_after_chip = assert_chip_cells(buf, inner, y, x_chip, "any key", require_fg_ne_bg, context);
         if x_after_chip < inner.right() {
             assert!(
                 !is_highlighted(&buf[(x_after_chip, y)]),
-                "{context}: chip 'tombol apa saja' hanya boleh punya 1 spasi padding di kanan:\n{plain}"
+                "{context}: chip 'any key' hanya boleh punya 1 spasi padding di kanan:\n{plain}"
             );
         }
     }
@@ -2431,13 +2430,13 @@ mod tests {
     fn confirm_popup_key_hints_render_as_styled_chips_for_dry_run_and_real_mode_across_widths_and_themes() {
         // Hanya merender Mode::Confirm (tidak pernah menekan 'y' saat dry_run = false).
         for (dry_run, expected_sentence, y_label, old_y_text) in [
+            (true, "DRY-RUN: nothing will be moved.", "simulate", "y = simulate"),
             (
-                true,
-                "DRY-RUN: tidak ada yang dipindah.",
-                "simulasikan",
-                "y = simulasikan",
+                false,
+                "Folder contents below will be moved to Trash.",
+                "proceed",
+                "y = proceed",
             ),
-            (false, "Isi folder di bawah dipindah ke Trash.", "lanjut", "y = lanjut"),
         ] {
             let mut app = confirm_popup_app(
                 if dry_run {
@@ -2454,14 +2453,14 @@ mod tests {
 
                 for width in [100u16, 44u16] {
                     let (buf, _) = render_frame_sized(&app, width, 30);
-                    let inner = find_box_inner(&buf, "konfirmasi");
+                    let inner = find_box_inner(&buf, "confirm");
                     let full_inner = rect_text(&buf, inner);
                     let ctx = format!("confirm dry_run={dry_run} preset={preset} accent={accent:?} width={width}");
 
                     assert!(
                         !full_inner.contains(old_y_text)
-                            && !full_inner.contains("tombol lain = batal")
-                            && !full_inner.contains("↑/↓, PgUp/PgDn: gulir"),
+                            && !full_inner.contains("other key = cancel")
+                            && !full_inner.contains("↑/↓, PgUp/PgDn: scroll"),
                         "{ctx}: popup konfirmasi tidak boleh memakai format lama:\n{full_inner}"
                     );
 
@@ -2483,13 +2482,13 @@ mod tests {
                     let top_spans = assert_key_hint_pairs(
                         &buf,
                         top_rect,
-                        &[("y", y_label), ("tombol lain", "batal")],
+                        &[("y", y_label), ("other key", "cancel")],
                         require_fg_ne_bg,
                         &format!("{ctx} (atas)"),
                     );
                     assert!(
                         (top_spans[0].y, top_spans[0].start) < (top_spans[1].y, top_spans[1].start),
-                        "{ctx}: pasangan 'y  {y_label}' harus muncul sebelum 'tombol lain  batal':\n{full_inner}"
+                        "{ctx}: pasangan 'y  {y_label}' harus muncul sebelum 'other key  cancel':\n{full_inner}"
                     );
 
                     let mut before_hints = String::new();
@@ -2519,13 +2518,13 @@ mod tests {
                     let bot_spans = assert_key_hint_pairs(
                         &buf,
                         bottom_rect,
-                        &[("↑/↓", "gulir"), ("PgUp/PgDn", "gulir")],
+                        &[("↑/↓", "scroll"), ("PgUp/PgDn", "scroll")],
                         require_fg_ne_bg,
                         &format!("{ctx} (bawah)"),
                     );
                     assert!(
                         (bot_spans[0].y, bot_spans[0].start) < (bot_spans[1].y, bot_spans[1].start),
-                        "{ctx}: pasangan '↑/↓  gulir' harus muncul sebelum 'PgUp/PgDn  gulir':\n{full_inner}"
+                        "{ctx}: pasangan '↑/↓  scroll' harus muncul sebelum 'PgUp/PgDn  scroll':\n{full_inner}"
                     );
                     assert!(
                         bot_spans[1].y >= inner.bottom().saturating_sub(3),
@@ -2552,7 +2551,7 @@ mod tests {
 
             for width in [100u16, 44u16] {
                 let (buf, _) = render_frame_sized(&app, width, 30);
-                let inner = find_box_inner(&buf, "Simulasi (dry-run)");
+                let inner = find_box_inner(&buf, "Simulation (dry-run)");
                 let ctx = format!("report preset={preset} accent={accent:?} width={width}");
                 assert_report_hint(&buf, inner, require_fg_ne_bg, &ctx);
             }
@@ -2718,21 +2717,21 @@ mod tests {
             let buf = render_frame_sized(&app, width, 30).0;
             let ctx = format!("chat wide width={width}");
 
-            let kat = find_box_outer(&buf, "kategori").unwrap_or_else(|| {
+            let kat = find_box_outer(&buf, "categories").unwrap_or_else(|| {
                 panic!(
-                    "{ctx}: panel kategori harus tetap terlihat:\n{}",
+                    "{ctx}: panel categories harus tetap terlihat:\n{}",
                     rect_text(&buf, buf.area)
                 )
             });
-            let list = find_box_outer(&buf, "temuan").unwrap_or_else(|| {
+            let list = find_box_outer(&buf, "findings").unwrap_or_else(|| {
                 panic!(
-                    "{ctx}: panel temuan harus tetap terlihat:\n{}",
+                    "{ctx}: panel findings harus tetap terlihat:\n{}",
                     rect_text(&buf, buf.area)
                 )
             });
-            let detail = find_box_outer(&buf, "penjelasan").unwrap_or_else(|| {
+            let detail = find_box_outer(&buf, "details").unwrap_or_else(|| {
                 panic!(
-                    "{ctx}: panel penjelasan harus tetap terlihat:\n{}",
+                    "{ctx}: panel details harus tetap terlihat:\n{}",
                     rect_text(&buf, buf.area)
                 )
             });
@@ -2740,13 +2739,13 @@ mod tests {
             let chat_w = chat_right - chat_left + 1;
 
             assert!(
-                find_box_outer(&buf, "chat Claude: Android Cache 1").is_some(),
-                "{ctx}: judul chat harus 'chat Claude: Android Cache 1':\n{}",
+                find_box_outer(&buf, "Claude chat: Android Cache 1").is_some(),
+                "{ctx}: judul chat harus 'Claude chat: Android Cache 1':\n{}",
                 rect_text(&buf, buf.area)
             );
             assert!(
                 kat.right() <= chat_left && list.right() <= chat_left && detail.right() <= chat_left,
-                "{ctx}: kategori, temuan, dan penjelasan harus di kiri panel chat (chat_left={chat_left}):\n{}",
+                "{ctx}: categories, findings, dan details harus di kiri panel chat (chat_left={chat_left}):\n{}",
                 rect_text(&buf, buf.area)
             );
             assert!(
@@ -2758,8 +2757,8 @@ mod tests {
                 "{ctx}: lebar panel chat ({chat_w}) harus sekitar 35-40% dari {width}"
             );
             assert!(
-                rect_text(&buf, kat).contains("Semua"),
-                "{ctx}: isi kategori harus terlihat"
+                rect_text(&buf, kat).contains("All"),
+                "{ctx}: isi categories harus terlihat"
             );
             assert!(
                 rect_text(&buf, list).contains("Android Cache 1"),
@@ -2845,7 +2844,7 @@ mod tests {
             );
             let buf_after = render_frame_sized(&app, width, 30).0;
             assert!(
-                rect_text(&buf_after, buf_after.area).contains("chat Claude"),
+                rect_text(&buf_after, buf_after.area).contains("Claude chat"),
                 "width={width}: chat harus tetap terbuka setelah Tab"
             );
 
@@ -2853,7 +2852,7 @@ mod tests {
             app.on_key(press(KeyCode::Esc));
             let buf_closed = render_frame_sized(&app, width, 30).0;
             assert!(
-                !rect_text(&buf_closed, buf_closed.area).contains("chat Claude"),
+                !rect_text(&buf_closed, buf_closed.area).contains("Claude chat"),
                 "width={width}: Esc harus menutup chat"
             );
             app.on_key(press(KeyCode::Tab));
@@ -2903,8 +2902,8 @@ mod tests {
         assert!(!matches!(app.mode, Mode::Confirm { .. }));
         assert!(!app.quit);
         let buf_still = render_frame_sized(&app, 120, 30).0;
-        assert!(find_box_outer(&buf_still, "konfirmasi").is_none());
-        assert!(rect_text(&buf_still, buf_still.area).contains("chat Claude"));
+        assert!(find_box_outer(&buf_still, "confirm").is_none());
+        assert!(rect_text(&buf_still, buf_still.area).contains("Claude chat"));
 
         app.on_key(ctrl(q));
         assert!(app.quit, "Ctrl+Q harus tetap keluar saat chat fokus");
@@ -2914,8 +2913,8 @@ mod tests {
     fn chat_wide_tab_switches_focus_preserves_input_syncs_title_and_borders() {
         let mut app = chat_panel_app("chat-wide-tab-focus");
         let buf_closed = render_frame_sized(&app, 120, 30).0;
-        let kat_closed = find_box_outer(&buf_closed, "kategori").expect("panel kategori harus ada");
-        let list_closed = find_box_outer(&buf_closed, "temuan").expect("panel temuan harus ada");
+        let kat_closed = find_box_outer(&buf_closed, "categories").expect("panel categories harus ada");
+        let list_closed = find_box_outer(&buf_closed, "findings").expect("panel findings harus ada");
         let focused_corner = panel_corner(&buf_closed, list_closed);
         let unfocused_corner = panel_corner(&buf_closed, kat_closed);
         assert_eq!(focused_corner.0, "┏", "panel fokus harus memakai border tebal");
@@ -2923,9 +2922,9 @@ mod tests {
 
         // Buka chat di layout lebar: fokus awal ada di chat dengan border tebal.
         let buf_open = open_chat_at(&mut app, 120, 30);
-        let kat_open = find_box_outer(&buf_open, "kategori").expect("kategori harus tetap terlihat");
-        let list_open = find_box_outer(&buf_open, "temuan").expect("temuan harus tetap terlihat");
-        let chat_open = find_box_outer(&buf_open, "chat Claude: Android Cache 1").expect("panel chat harus ada");
+        let kat_open = find_box_outer(&buf_open, "categories").expect("categories harus tetap terlihat");
+        let list_open = find_box_outer(&buf_open, "findings").expect("findings harus tetap terlihat");
+        let chat_open = find_box_outer(&buf_open, "Claude chat: Android Cache 1").expect("panel chat harus ada");
         assert_eq!(
             panel_corner(&buf_open, chat_open),
             focused_corner,
@@ -2949,13 +2948,13 @@ mod tests {
         app.on_key(press(KeyCode::Tab));
         assert_eq!(app.focus, Focus::Findings);
         let buf_list = render_frame_sized(&app, 120, 30).0;
-        let kat_list = find_box_outer(&buf_list, "kategori").expect("kategori harus tetap terlihat");
-        let list_list = find_box_outer(&buf_list, "temuan").expect("temuan harus tetap terlihat");
-        let chat_list = find_box_outer(&buf_list, "chat Claude: Android Cache 1").expect("chat harus tetap terbuka");
+        let kat_list = find_box_outer(&buf_list, "categories").expect("categories harus tetap terlihat");
+        let list_list = find_box_outer(&buf_list, "findings").expect("findings harus tetap terlihat");
+        let chat_list = find_box_outer(&buf_list, "Claude chat: Android Cache 1").expect("chat harus tetap terbuka");
         assert_eq!(
             panel_corner(&buf_list, list_list),
             focused_corner,
-            "temuan harus fokus setelah Tab"
+            "findings harus fokus setelah Tab"
         );
         assert_eq!(panel_corner(&buf_list, chat_list), unfocused_corner);
         assert_eq!(panel_corner(&buf_list, kat_list), unfocused_corner);
@@ -2966,14 +2965,14 @@ mod tests {
         assert_eq!(app.cursor, 1);
         let buf_down = render_frame_sized(&app, 120, 30).0;
         assert!(
-            find_box_outer(&buf_down, "chat Claude: Android Cache 2").is_some(),
+            find_box_outer(&buf_down, "Claude chat: Android Cache 2").is_some(),
             "judul chat harus mengikuti item cursor=1:\n{}",
             rect_text(&buf_down, buf_down.area)
         );
         app.on_key(press(KeyCode::Up));
         assert_eq!(app.cursor, 0);
         let buf_up = render_frame_sized(&app, 120, 30).0;
-        assert!(find_box_outer(&buf_up, "chat Claude: Android Cache 1").is_some());
+        assert!(find_box_outer(&buf_up, "Claude chat: Android Cache 1").is_some());
 
         // Spasi memilih item; huruf biasa tidak mengubah input chat.
         app.on_key(press(KeyCode::Char(' ')));
@@ -2992,15 +2991,15 @@ mod tests {
         assert_eq!(app.focus, Focus::Categories);
         let buf_cat = render_frame_sized(&app, 120, 30).0;
         assert_eq!(
-            panel_corner(&buf_cat, find_box_outer(&buf_cat, "kategori").unwrap()),
+            panel_corner(&buf_cat, find_box_outer(&buf_cat, "categories").unwrap()),
             focused_corner
         );
         assert_eq!(
-            panel_corner(&buf_cat, find_box_outer(&buf_cat, "temuan").unwrap()),
+            panel_corner(&buf_cat, find_box_outer(&buf_cat, "findings").unwrap()),
             unfocused_corner
         );
         assert_eq!(
-            panel_corner(&buf_cat, find_box_outer(&buf_cat, "chat Claude").unwrap()),
+            panel_corner(&buf_cat, find_box_outer(&buf_cat, "Claude chat").unwrap()),
             unfocused_corner
         );
 
@@ -3009,7 +3008,7 @@ mod tests {
         assert_eq!(app.category, 2);
         let buf_paket = render_frame_sized(&app, 120, 30).0;
         assert!(
-            find_box_outer(&buf_paket, "chat Claude: Paket Cache 1").is_some(),
+            find_box_outer(&buf_paket, "Claude chat: Paket Cache 1").is_some(),
             "judul chat harus mengikuti item setelah pindah kategori:\n{}",
             rect_text(&buf_paket, buf_paket.area)
         );
@@ -3022,13 +3021,13 @@ mod tests {
         assert_eq!(
             panel_corner(
                 &buf_back,
-                find_box_outer(&buf_back, "chat Claude: Paket Cache 1").unwrap()
+                find_box_outer(&buf_back, "Claude chat: Paket Cache 1").unwrap()
             ),
             focused_corner,
             "Tab kedua harus mengembalikan fokus ke chat"
         );
         assert_eq!(
-            panel_corner(&buf_back, find_box_outer(&buf_back, "temuan").unwrap()),
+            panel_corner(&buf_back, find_box_outer(&buf_back, "findings").unwrap()),
             unfocused_corner
         );
         type_str(&mut app, " ok");
@@ -3044,7 +3043,7 @@ mod tests {
         app.on_key(press(KeyCode::Esc));
         let buf_esc1 = render_frame_sized(&app, 120, 30).0;
         assert!(
-            !rect_text(&buf_esc1, buf_esc1.area).contains("chat Claude"),
+            !rect_text(&buf_esc1, buf_esc1.area).contains("Claude chat"),
             "Esc dari fokus chat harus menutup chat"
         );
         app.on_key(press(KeyCode::Tab));
@@ -3057,7 +3056,7 @@ mod tests {
         app.on_key(press(KeyCode::Esc));
         let buf_esc2 = render_frame_sized(&app, 120, 30).0;
         assert!(
-            !rect_text(&buf_esc2, buf_esc2.area).contains("chat Claude"),
+            !rect_text(&buf_esc2, buf_esc2.area).contains("Claude chat"),
             "Esc dari fokus daftar harus menutup chat"
         );
     }
@@ -3081,7 +3080,7 @@ mod tests {
         );
         wait_confirm(&mut app);
         let buf_confirm = render_frame_sized(&app, 120, 30).0;
-        let inner = find_box_inner(&buf_confirm, "konfirmasi");
+        let inner = find_box_inner(&buf_confirm, "confirm");
         assert!(
             rect_text(&buf_confirm, inner).contains("Android Cache 1"),
             "popup konfirmasi harus menampilkan item terpilih:\n{}",
@@ -3094,9 +3093,9 @@ mod tests {
             "tombol lain harus membatalkan konfirmasi"
         );
         let buf_after = render_frame_sized(&app, 120, 30).0;
-        assert!(find_box_outer(&buf_after, "konfirmasi").is_none());
+        assert!(find_box_outer(&buf_after, "confirm").is_none());
         assert!(
-            find_box_outer(&buf_after, "chat Claude: Android Cache 1").is_some(),
+            find_box_outer(&buf_after, "Claude chat: Android Cache 1").is_some(),
             "panel chat harus tetap terbuka setelah konfirmasi dibatalkan:\n{}",
             rect_text(&buf_after, buf_after.area)
         );
@@ -3131,8 +3130,8 @@ mod tests {
 
     fn list_panel_colors(app: &App, width: u16, height: u16) -> (ratatui::style::Color, ratatui::style::Color) {
         let buf = render_frame_sized(app, width, height).0;
-        let list = find_box_outer(&buf, "temuan").expect("panel temuan harus ada");
-        let kat = find_box_outer(&buf, "kategori").expect("panel kategori harus ada");
+        let list = find_box_outer(&buf, "findings").expect("panel findings harus ada");
+        let kat = find_box_outer(&buf, "categories").expect("panel categories harus ada");
         let accent = cell_fg(&buf[(list.x, list.y)]);
         let muted = cell_fg(&buf[(kat.x, kat.y)]);
         assert_ne!(accent, muted, "warna aksen dan muted harus berbeda");
@@ -3276,7 +3275,7 @@ mod tests {
                 let buf = open_chat_at(&mut app, width, 30);
                 let ctx = format!("chat intro preset={preset} width={width}");
 
-                let chat_box = find_box_outer(&buf, "chat Claude")
+                let chat_box = find_box_outer(&buf, "Claude chat")
                     .unwrap_or_else(|| panic!("{ctx}: panel chat tidak ditemukan:\n{}", rect_text(&buf, buf.area)));
                 assert_box_border_fg(&buf, chat_box, accent, muted, &ctx);
 
@@ -3286,8 +3285,8 @@ mod tests {
                     width: chat_box.width,
                     height: 1,
                 };
-                let (ty, tx0, tx1) = find_text_span(&buf, title_row, "chat Claude")
-                    .unwrap_or_else(|| panic!("{ctx}: judul 'chat Claude' tidak ditemukan"));
+                let (ty, tx0, tx1) = find_text_span(&buf, title_row, "Claude chat")
+                    .unwrap_or_else(|| panic!("{ctx}: judul 'Claude chat' tidak ditemukan"));
                 for x in tx0..tx1 {
                     if buf[(x, ty)].symbol() != " " {
                         assert_eq!(
@@ -3299,7 +3298,7 @@ mod tests {
                     }
                 }
 
-                assert_reset_plain_text(&buf, chat_column_rect(&buf), "Tanya apa saja", muted, &ctx);
+                assert_reset_plain_text(&buf, chat_column_rect(&buf), "Ask anything", muted, &ctx);
             }
         }
     }
@@ -3332,7 +3331,7 @@ mod tests {
                 let chat_cols = chat_column_rect(&buf);
                 let ctx = format!("chat history preset={preset} width={width}");
 
-                for (chip_text, q_text) in [("Kamu (Cache1)", "Aman dihapus?"), ("Kamu (Cache2)", "Cek lagi?")] {
+                for (chip_text, q_text) in [("You (Cache1)", "Aman dihapus?"), ("You (Cache2)", "Cek lagi?")] {
                     let (cy, cx0, cx1) = find_text_span(&buf, chat_cols, chip_text).unwrap_or_else(|| {
                         panic!(
                             "{ctx}: chip '{chip_text}' tidak ditemukan:\n{}",
@@ -3429,7 +3428,7 @@ mod tests {
 
                 let (buf_empty, cursor_empty) = render_with_cursor(&app, width, 30);
                 let chat_cols = chat_column_rect(&buf_empty);
-                let (py, px0, px1) = assert_reset_plain_text(&buf_empty, chat_cols, "Ketik pertanyaan...", muted, &ctx);
+                let (py, px0, px1) = assert_reset_plain_text(&buf_empty, chat_cols, "Type a question...", muted, &ctx);
 
                 let input_box = find_enclosing_box(&buf_empty, chat_cols, px0, px1, py).unwrap_or_else(|| {
                     panic!(
@@ -3462,7 +3461,7 @@ mod tests {
                     "{ctx}: ketikan 'halo' harus tampil di kotak input:\n{typed_text}"
                 );
                 assert!(
-                    !typed_text.contains("Ketik pertanyaan..."),
+                    !typed_text.contains("Type a question..."),
                     "{ctx}: placeholder harus hilang setelah mengetik:\n{typed_text}"
                 );
                 assert!(
@@ -3508,7 +3507,7 @@ mod tests {
 
     fn find_input_box(buf: &ratatui::buffer::Buffer) -> ratatui::layout::Rect {
         let chat_cols = chat_column_rect(buf);
-        let hist = find_box_outer(buf, "chat Claude").expect("panel chat harus ada");
+        let hist = find_box_outer(buf, "Claude chat").expect("panel chat harus ada");
         let top_lefts = ["╭", "┌", "┏"];
         let top_rights = ["╮", "┐", "┓"];
         let bot_lefts = ["╰", "└", "┗"];
@@ -3553,29 +3552,29 @@ mod tests {
     #[test]
     fn footer_adapts_to_chat_state_and_keeps_panel_heights_on_tab() {
         const LIST_ONLY_HINTS: [&str; 10] = [
-            "Pilih",
-            "Batal pilih",
-            "Pilih semua aman",
-            "Bersihkan",
-            "Matikan dry-run",
-            "Nyalakan dry-run",
-            "Kategori",
-            "Pindai",
-            "Gerak di panel aktif",
-            "Pindah panel",
+            "Select",
+            "Unselect",
+            "Select all safe",
+            "Clean",
+            "Disable dry-run",
+            "Enable dry-run",
+            "Categories",
+            "Rescan",
+            "Move in active panel",
+            "Switch panel",
         ];
         const LIST_WITH_CHAT_PAIRS: [(&str, &str); 11] = [
-            ("↑/↓ (k/j)", "Gerak di panel aktif"),
-            ("←/→", "Pindah panel (kategori/temuan)"),
-            ("Enter", "Buka"),
-            ("Spasi", "Pilih"),
-            ("Ctrl+A", "Pilih semua aman"),
-            ("Ctrl+C", "Bersihkan"),
-            ("Ctrl+D", "Matikan dry-run"),
-            ("Tab", "Pindah ke chat"),
-            ("Esc", "Tutup chat"),
-            ("Ctrl+R", "Pindai"),
-            ("Ctrl+Q", "Keluar"),
+            ("↑/↓ (k/j)", "Move in active panel"),
+            ("←/→", "Switch panel (categories/findings)"),
+            ("Enter", "Open"),
+            ("Space", "Select"),
+            ("Ctrl+A", "Select all safe"),
+            ("Ctrl+C", "Clean"),
+            ("Ctrl+D", "Disable dry-run"),
+            ("Tab", "Switch to chat"),
+            ("Esc", "Close chat"),
+            ("Ctrl+R", "Rescan"),
+            ("Ctrl+Q", "Quit"),
         ];
 
         // Wide 130: chat tertutup -> chat fokus -> Tab ke temuan -> Tab kembali ke chat -> Esc tutup.
@@ -3596,7 +3595,7 @@ mod tests {
         assert_footer_pairs(
             &buf_chat,
             bar_chat,
-            &[("Tab", "Pindah ke temuan"), ("Esc", "Tutup chat"), ("Ctrl+Q", "Keluar")],
+            &[("Tab", "Switch to findings"), ("Esc", "Close chat"), ("Ctrl+Q", "Quit")],
             "footer wide chat fokus",
         );
         for forbidden in LIST_ONLY_HINTS {
@@ -3607,9 +3606,9 @@ mod tests {
         }
         let chat_heights = (
             bar_chat.height,
-            find_box_outer(&buf_chat, "kategori").unwrap().height,
-            find_box_outer(&buf_chat, "temuan").unwrap().height,
-            find_box_outer(&buf_chat, "penjelasan").unwrap().height,
+            find_box_outer(&buf_chat, "categories").unwrap().height,
+            find_box_outer(&buf_chat, "findings").unwrap().height,
+            find_box_outer(&buf_chat, "details").unwrap().height,
             areas_chat.chat.expect("area chat harus ada").height,
         );
 
@@ -3619,14 +3618,14 @@ mod tests {
         let text_list = rect_text(&buf_list, bar_list);
         assert_footer_pairs(&buf_list, bar_list, &LIST_WITH_CHAT_PAIRS, "footer wide temuan+chat");
         assert!(
-            !text_list.contains("Tab  Kategori") && !text_list.contains("Kategori"),
-            "footer wide temuan+chat tidak boleh memuat 'Tab  Kategori':\n{text_list}"
+            !text_list.contains("Tab  Categories") && !text_list.contains("Categories"),
+            "footer wide temuan+chat tidak boleh memuat 'Tab  Categories':\n{text_list}"
         );
         let list_heights = (
             bar_list.height,
-            find_box_outer(&buf_list, "kategori").unwrap().height,
-            find_box_outer(&buf_list, "temuan").unwrap().height,
-            find_box_outer(&buf_list, "penjelasan").unwrap().height,
+            find_box_outer(&buf_list, "categories").unwrap().height,
+            find_box_outer(&buf_list, "findings").unwrap().height,
+            find_box_outer(&buf_list, "details").unwrap().height,
             areas_list.chat.expect("area chat harus ada").height,
         );
         assert_eq!(
@@ -3639,9 +3638,9 @@ mod tests {
         let bar_back = footer_rect(&buf_back, &areas_back);
         let back_heights = (
             bar_back.height,
-            find_box_outer(&buf_back, "kategori").unwrap().height,
-            find_box_outer(&buf_back, "temuan").unwrap().height,
-            find_box_outer(&buf_back, "penjelasan").unwrap().height,
+            find_box_outer(&buf_back, "categories").unwrap().height,
+            find_box_outer(&buf_back, "findings").unwrap().height,
+            find_box_outer(&buf_back, "details").unwrap().height,
             areas_back.chat.expect("area chat harus ada").height,
         );
         assert_eq!(
@@ -3651,7 +3650,7 @@ mod tests {
         assert_footer_pairs(
             &buf_back,
             bar_back,
-            &[("Tab", "Pindah ke temuan"), ("Esc", "Tutup chat"), ("Ctrl+Q", "Keluar")],
+            &[("Tab", "Switch to findings"), ("Esc", "Close chat"), ("Ctrl+Q", "Quit")],
             "footer wide kembali ke chat",
         );
 
@@ -3683,12 +3682,12 @@ mod tests {
         assert_footer_pairs(
             &buf_n_chat,
             bar_n_chat,
-            &[("Esc", "Tutup chat"), ("Ctrl+Q", "Keluar")],
+            &[("Esc", "Close chat"), ("Ctrl+Q", "Quit")],
             "footer narrow chat fokus",
         );
         assert!(
-            !text_n_chat.contains("Pindah ke temuan"),
-            "footer narrow tidak boleh memuat 'Pindah ke temuan':\n{text_n_chat}"
+            !text_n_chat.contains("Switch to findings"),
+            "footer narrow tidak boleh memuat 'Switch to findings':\n{text_n_chat}"
         );
         for forbidden in LIST_ONLY_HINTS {
             assert!(
@@ -3713,7 +3712,7 @@ mod tests {
             assert_eq!(in0.height, 1, "{ctx}: kotak input kosong harus 1 baris teks");
             assert!(w >= 20, "{ctx}: lebar kotak input terlalu sempit: {w}");
             assert!(
-                rect_text(&buf0, in0).contains("Ketik pertanyaan..."),
+                rect_text(&buf0, in0).contains("Type a question..."),
                 "{ctx}: placeholder harus tampil saat kosong"
             );
             assert_eq!(
@@ -3873,7 +3872,7 @@ mod tests {
                 "{ctx}: setelah Enter kotak input harus menyusut ke 1 baris"
             );
             assert!(
-                rect_text(&buf_sent, in_sent).contains("Ketik pertanyaan..."),
+                rect_text(&buf_sent, in_sent).contains("Type a question..."),
                 "{ctx}: setelah Enter placeholder harus muncul kembali"
             );
             assert_eq!(
@@ -3882,7 +3881,7 @@ mod tests {
                 "{ctx}: setelah Enter kursor harus kembali ke awal kotak input"
             );
 
-            let hist_box = find_box_outer(&buf_sent, "chat Claude").expect("panel chat harus ada");
+            let hist_box = find_box_outer(&buf_sent, "Claude chat").expect("panel chat harus ada");
             let hist_text = rect_text(&buf_sent, inner_rect(hist_box));
             for word in &words {
                 assert!(
@@ -3935,7 +3934,7 @@ mod tests {
             }
 
             let (buf, cur) = render_with_cursor(&app, width, HEIGHT);
-            let hist_box = find_box_outer(&buf, "chat Claude")
+            let hist_box = find_box_outer(&buf, "Claude chat")
                 .unwrap_or_else(|| panic!("{ctx}: panel chat tidak ditemukan:\n{}", rect_text(&buf, buf.area)));
             let input_box = find_input_box(&buf);
             let input_inner = inner_rect(input_box);
@@ -4080,8 +4079,8 @@ mod tests {
                 Level::Jangan,
                 262_144,
             ),
-            make_item_level(&home, "paket-a1", "Paket", "Paket Aman 1", Level::Aman, 4_194_304),
-            make_item_level(&home, "paket-c1", "Paket", "Paket Cek 1", Level::Cek, 1_048_576),
+            make_item_level(&home, "paket-a1", "Packages", "Paket Aman 1", Level::Aman, 4_194_304),
+            make_item_level(&home, "paket-c1", "Packages", "Paket Cek 1", Level::Cek, 1_048_576),
         ];
         app.category = 0;
         app.cursor = 0;
@@ -4118,7 +4117,7 @@ mod tests {
 
                 let buf = render_frame_sized(&app, width, 40).0;
                 let hist = inner_rect(
-                    find_box_outer(&buf, "chat Claude").unwrap_or_else(|| panic!("{ctx}: panel chat tidak ditemukan")),
+                    find_box_outer(&buf, "Claude chat").unwrap_or_else(|| panic!("{ctx}: panel chat tidak ditemukan")),
                 );
 
                 for (item, q_text, a_text, ok) in [
@@ -4144,8 +4143,8 @@ mod tests {
                         "{ctx}: warna border bawah bubble pengguna dan AI harus berbeda"
                     );
 
-                    // Label pengirim 'Kamu (item)' bergaya chip.
-                    let user_label = format!("Kamu ({item})");
+                    // Label pengirim 'You (item)' bergaya chip.
+                    let user_label = format!("You ({item})");
                     let u_band = bubble_label_band(ub, hist);
                     let (uy, ux0, ux1) = find_text_span(&buf, u_band, &user_label).unwrap_or_else(|| {
                         panic!(
@@ -4228,7 +4227,7 @@ mod tests {
                     ok: true,
                 }];
                 let buf_long = render_frame_sized(&app, width, 40).0;
-                let hist_long = inner_rect(find_box_outer(&buf_long, "chat Claude").expect("panel chat harus ada"));
+                let hist_long = inner_rect(find_box_outer(&buf_long, "Claude chat").expect("panel chat harus ada"));
 
                 let (ub_long, (uq0_y, _, _)) = find_bubble_box(&buf_long, hist_long, "alpha01", &ctx);
                 let (ab_long, (aa0_y, _, _)) = find_bubble_box(&buf_long, hist_long, "satu01", &ctx);
@@ -4294,7 +4293,7 @@ mod tests {
 
             let hist_text = |app: &App| {
                 let buf = render_frame_sized(app, width, 30).0;
-                rect_text(&buf, inner_rect(find_box_outer(&buf, "chat Claude").unwrap()))
+                rect_text(&buf, inner_rect(find_box_outer(&buf, "Claude chat").unwrap()))
             };
 
             let bottom_text = hist_text(&app);
@@ -4336,9 +4335,9 @@ mod tests {
                     "{ctx}: pending harus tetap aktif saat sender hidup"
                 );
                 let buf = render_frame_sized(&app, width, 30).0;
-                let hist = inner_rect(find_box_outer(&buf, "chat Claude").expect("panel chat harus ada"));
+                let hist = inner_rect(find_box_outer(&buf, "Claude chat").expect("panel chat harus ada"));
                 let (ub, _) = find_bubble_box(&buf, hist, "Apakah aman?", &ctx);
-                let (pb, _) = find_bubble_box(&buf, hist, "Claude sedang menjawab...", &ctx);
+                let (pb, _) = find_bubble_box(&buf, hist, "Claude is answering...", &ctx);
                 if step == 0 {
                     assert!(
                         ub.bottom() <= pb.y,
@@ -4361,13 +4360,13 @@ mod tests {
                 "{ctx}: animasi titik pada bubble pending harus berubah setelah beberapa app.tick(), dapat: {seen:?}"
             );
             let has_dots = seen.iter().any(|s| {
-                s.replacen("Claude sedang menjawab...", "", 1)
+                s.replacen("Claude is answering...", "", 1)
                     .chars()
                     .any(|c| matches!(c, '.' | '•' | '·' | '●' | '○' | '…' | '\u{2800}'..='\u{28FF}'))
             });
             assert!(
                 has_dots,
-                "{ctx}: bubble pending harus memuat titik animasi selain 'Claude sedang menjawab...', dapat: {seen:?}"
+                "{ctx}: bubble pending harus memuat titik animasi selain 'Claude is answering...', dapat: {seen:?}"
             );
         }
     }
@@ -4394,13 +4393,8 @@ mod tests {
                     "{ctx}: tampilan chat ({chat_area:?}) tidak boleh menutupi footer ({footer:?})"
                 );
 
-                let spans = assert_key_hint_pairs(
-                    &buf,
-                    footer,
-                    &[("Esc", "Tutup chat"), ("Ctrl+Q", "Keluar")],
-                    false,
-                    &ctx,
-                );
+                let spans =
+                    assert_key_hint_pairs(&buf, footer, &[("Esc", "Close chat"), ("Ctrl+Q", "Quit")], false, &ctx);
                 let rows: BTreeSet<u16> = spans.iter().map(|s| s.y).collect();
                 assert!(!rows.is_empty());
                 for y in rows {
@@ -4451,7 +4445,7 @@ mod tests {
         let (buf0, areas0) = render_frame_sized(&app, 130, 30);
         assert!(
             header_line(&buf0).contains(&format!(
-                "dipilih {}",
+                "selected {}",
                 scan::human(1_048_576 + 524_288 + 4_194_304 + 1_048_576)
             )),
             "header harus menampilkan ukuran dipilih awal:\n{}",
@@ -4460,11 +4454,11 @@ mod tests {
         assert_footer_pairs(
             &buf0,
             footer_rect(&buf0, &areas0),
-            &[("Ctrl+A", "Pilih semua aman")],
-            "sebagian AMAN terpilih",
+            &[("Ctrl+A", "Select all safe")],
+            "sebagian SAFE terpilih",
         );
 
-        // Ctrl+A saat baru sebagian AMAN terpilih -> pilih semua AMAN di kategori aktif.
+        // Ctrl+A saat baru sebagian SAFE terpilih -> pilih semua SAFE di kategori aktif.
         app.on_key(ctrl('a'));
         assert_eq!(
             app.selected,
@@ -4473,7 +4467,7 @@ mod tests {
         let (buf1, areas1) = render_frame_sized(&app, 130, 30);
         assert!(
             header_line(&buf1).contains(&format!(
-                "dipilih {}",
+                "selected {}",
                 scan::human(1_048_576 + 2_097_152 + 524_288 + 4_194_304 + 1_048_576)
             )),
             "header harus memperbarui ukuran dipilih setelah pilih semua aman:\n{}",
@@ -4482,55 +4476,55 @@ mod tests {
         assert_footer_pairs(
             &buf1,
             footer_rect(&buf1, &areas1),
-            &[("Ctrl+A", "Batal pilih aman")],
-            "semua AMAN terpilih",
+            &[("Ctrl+A", "Unselect safe")],
+            "semua SAFE terpilih",
         );
 
-        // Ctrl+A lagi saat semua AMAN terpilih -> batalkan hanya AMAN di kategori aktif; CEK DULU & kategori lain tetap.
+        // Ctrl+A lagi saat semua SAFE terpilih -> batalkan hanya SAFE di kategori aktif; REVIEW & kategori lain tetap.
         app.on_key(ctrl('a'));
         assert_eq!(app.selected, ids(&["android-c1", "paket-a1", "paket-c1"]));
         let (buf2, areas2) = render_frame_sized(&app, 130, 30);
         assert!(
-            header_line(&buf2).contains(&format!("dipilih {}", scan::human(524_288 + 4_194_304 + 1_048_576))),
+            header_line(&buf2).contains(&format!("selected {}", scan::human(524_288 + 4_194_304 + 1_048_576))),
             "header harus memperbarui ukuran dipilih setelah batal pilih aman:\n{}",
             header_line(&buf2)
         );
         assert_footer_pairs(
             &buf2,
             footer_rect(&buf2, &areas2),
-            &[("Ctrl+A", "Pilih semua aman")],
+            &[("Ctrl+A", "Select all safe")],
             "setelah batal pilih aman",
         );
 
-        // Ctrl+A lagi (0 AMAN terpilih) -> pilih semua AMAN di kategori aktif.
+        // Ctrl+A lagi (0 SAFE terpilih) -> pilih semua SAFE di kategori aktif.
         app.on_key(ctrl('a'));
         assert_eq!(
             app.selected,
             ids(&["android-a1", "android-a2", "android-c1", "paket-a1", "paket-c1"])
         );
 
-        // Di kategori Semua: semua AMAN terpilih -> Ctrl+A membatalkan semua AMAN dan menjaga CEK DULU.
+        // Di kategori All: semua SAFE terpilih -> Ctrl+A membatalkan semua SAFE dan menjaga REVIEW.
         app.set_category(0);
         let (buf3, areas3) = render_frame_sized(&app, 130, 30);
         assert_footer_pairs(
             &buf3,
             footer_rect(&buf3, &areas3),
-            &[("Ctrl+A", "Batal pilih aman")],
-            "kategori Semua semua AMAN terpilih",
+            &[("Ctrl+A", "Unselect safe")],
+            "kategori All semua SAFE terpilih",
         );
         app.on_key(ctrl('a'));
         assert_eq!(app.selected, ids(&["android-c1", "paket-c1"]));
         let (buf4, areas4) = render_frame_sized(&app, 130, 30);
         assert!(
-            header_line(&buf4).contains(&format!("dipilih {}", scan::human(524_288 + 1_048_576))),
-            "header harus memperbarui ukuran dipilih di kategori Semua:\n{}",
+            header_line(&buf4).contains(&format!("selected {}", scan::human(524_288 + 1_048_576))),
+            "header harus memperbarui ukuran dipilih di kategori All:\n{}",
             header_line(&buf4)
         );
         assert_footer_pairs(
             &buf4,
             footer_rect(&buf4, &areas4),
-            &[("Ctrl+A", "Pilih semua aman")],
-            "kategori Semua setelah batal pilih aman",
+            &[("Ctrl+A", "Select all safe")],
+            "kategori All setelah batal pilih aman",
         );
     }
 
@@ -4548,50 +4542,50 @@ mod tests {
             )
         };
 
-        // 1. Label dinamis default, indikator header DRY-RUN/HAPUS SUNGGUHAN, dan ukuran dipilih.
+        // 1. Label dinamis default, indikator header DRY-RUN/LIVE RUN, dan ukuran dipilih.
         let mut app = toggle_app("toggle-labels");
         let (buf0, areas0) = render_frame_sized(&app, 130, 30);
         assert_footer_pairs(
             &buf0,
             footer_rect(&buf0, &areas0),
             &[
-                ("Spasi", "Pilih"),
-                ("Ctrl+A", "Pilih semua aman"),
-                ("Ctrl+D", "Matikan dry-run"),
+                ("Space", "Select"),
+                ("Ctrl+A", "Select all safe"),
+                ("Ctrl+D", "Disable dry-run"),
             ],
             "default awal",
         );
         let h0 = header_line(&buf0);
-        assert!(h0.contains("DRY-RUN") && !h0.contains("HAPUS SUNGGUHAN") && h0.contains("dipilih 0 B"));
+        assert!(h0.contains("DRY-RUN") && !h0.contains("LIVE RUN") && h0.contains("selected 0 B"));
 
-        // Spasi memilih item -> label 'Batal pilih' dan ukuran dipilih diperbarui.
+        // Space memilih item -> label 'Unselect' dan ukuran dipilih diperbarui.
         app.on_key(press(KeyCode::Char(' ')));
         let (buf1, areas1) = render_frame_sized(&app, 130, 30);
         assert_footer_pairs(
             &buf1,
             footer_rect(&buf1, &areas1),
-            &[("Spasi", "Batal pilih")],
+            &[("Space", "Unselect")],
             "item terpilih",
         );
-        assert!(header_line(&buf1).contains(&format!("dipilih {}", scan::human(1_048_576))));
+        assert!(header_line(&buf1).contains(&format!("selected {}", scan::human(1_048_576))));
 
-        // Pindah ke item belum terpilih -> kembali 'Pilih'.
+        // Pindah ke item belum terpilih -> kembali 'Select'.
         app.on_key(press(KeyCode::Down));
         let (buf2, areas2) = render_frame_sized(&app, 130, 30);
         assert_footer_pairs(
             &buf2,
             footer_rect(&buf2, &areas2),
-            &[("Spasi", "Pilih")],
+            &[("Space", "Select")],
             "item belum terpilih",
         );
 
-        // Fokus kategori -> chip Spasi tidak tampil; kembali ke temuan -> tampil lagi.
+        // Fokus kategori -> chip Space tidak tampil; kembali ke temuan -> tampil lagi.
         app.on_key(press(KeyCode::Left));
         let (buf3, areas3) = render_frame_sized(&app, 130, 30);
         let ftr3 = footer_rect(&buf3, &areas3);
         assert!(
-            !has_chip(&buf3, ftr3, "Spasi"),
-            "chip Spasi harus absen saat kategori fokus:\n{}",
+            !has_chip(&buf3, ftr3, "Space"),
+            "chip Space harus absen saat kategori fokus:\n{}",
             rect_text(&buf3, ftr3)
         );
         app.on_key(press(KeyCode::Right));
@@ -4599,22 +4593,22 @@ mod tests {
         assert_footer_pairs(
             &buf4,
             footer_rect(&buf4, &areas4),
-            &[("Spasi", "Pilih")],
+            &[("Space", "Select")],
             "kembali ke temuan",
         );
 
-        // Dry-run toggle -> label footer berubah, indikator header tetap DRY-RUN / HAPUS SUNGGUHAN (tanpa menjalankan clean).
+        // Dry-run toggle -> label footer berubah, indikator header tetap DRY-RUN / LIVE RUN (tanpa menjalankan clean).
         app.on_key(ctrl('d'));
         assert!(!app.dry_run);
         let (buf5, areas5) = render_frame_sized(&app, 130, 30);
         assert_footer_pairs(
             &buf5,
             footer_rect(&buf5, &areas5),
-            &[("Ctrl+D", "Nyalakan dry-run")],
+            &[("Ctrl+D", "Enable dry-run")],
             "dry-run mati",
         );
         let h5 = header_line(&buf5);
-        assert!(h5.contains("HAPUS SUNGGUHAN") && !h5.contains("DRY-RUN"));
+        assert!(h5.contains("LIVE RUN") && !h5.contains("DRY-RUN"));
 
         app.on_key(ctrl('d'));
         assert!(app.dry_run);
@@ -4622,11 +4616,11 @@ mod tests {
         assert_footer_pairs(
             &buf6,
             footer_rect(&buf6, &areas6),
-            &[("Ctrl+D", "Matikan dry-run")],
+            &[("Ctrl+D", "Disable dry-run")],
             "dry-run nyala lagi",
         );
         let h6 = header_line(&buf6);
-        assert!(h6.contains("DRY-RUN") && !h6.contains("HAPUS SUNGGUHAN"));
+        assert!(h6.contains("DRY-RUN") && !h6.contains("LIVE RUN"));
 
         // 2. Tombol kustom tercermin di perilaku maupun label footer.
         let mut custom = toggle_app("toggle-custom-keys");
@@ -4639,9 +4633,9 @@ mod tests {
             &cb0,
             footer_rect(&cb0, &ca0),
             &[
-                ("x", "Pilih"),
-                ("Ctrl+S", "Pilih semua aman"),
-                ("Ctrl+T", "Matikan dry-run"),
+                ("x", "Select"),
+                ("Ctrl+S", "Select all safe"),
+                ("Ctrl+T", "Disable dry-run"),
             ],
             "kustom awal",
         );
@@ -4653,9 +4647,9 @@ mod tests {
             &cb1,
             footer_rect(&cb1, &ca1),
             &[
-                ("x", "Batal pilih"),
-                ("Ctrl+S", "Batal pilih aman"),
-                ("Ctrl+T", "Nyalakan dry-run"),
+                ("x", "Unselect"),
+                ("Ctrl+S", "Unselect safe"),
+                ("Ctrl+T", "Enable dry-run"),
             ],
             "kustom sesudah toggle",
         );
@@ -4680,7 +4674,7 @@ mod tests {
                     footer_rect(&buf, &areas).height,
                     areas.sidebar,
                     areas.list,
-                    find_box_outer(&buf, "penjelasan").expect("panel penjelasan harus ada"),
+                    find_box_outer(&buf, "details").expect("panel details harus ada"),
                 )
             };
             let base = snap(&st);
@@ -5079,7 +5073,7 @@ mod tests {
         }
         assert!(app.chat_scroll > 0);
         let (buf_up, cur_up) = render_with_cursor(&app, 130, 30);
-        let hist_up = rect_text(&buf_up, inner_rect(find_box_outer(&buf_up, "chat Claude").unwrap()));
+        let hist_up = rect_text(&buf_up, inner_rect(find_box_outer(&buf_up, "Claude chat").unwrap()));
         assert!(hist_up.contains("Tanya-00") && !hist_up.contains("Jawab-11"));
         assert_eq!(cur_up, cur0, "Up tidak boleh menggeser kursor draf");
 
@@ -5088,7 +5082,7 @@ mod tests {
         }
         assert_eq!(app.chat_scroll, 0);
         let (buf_down, cur_down) = render_with_cursor(&app, 130, 30);
-        let hist_down = rect_text(&buf_down, inner_rect(find_box_outer(&buf_down, "chat Claude").unwrap()));
+        let hist_down = rect_text(&buf_down, inner_rect(find_box_outer(&buf_down, "Claude chat").unwrap()));
         assert!(hist_down.contains("Jawab-11") && !hist_down.contains("Tanya-00"));
         assert_eq!(cur_down, cur0, "Down tidak boleh menggeser kursor draf");
 
@@ -5190,7 +5184,7 @@ mod tests {
                 height: chat_area.bottom().saturating_sub(input_box.bottom()),
             };
 
-            assert_key_hint_pairs(&buf, hints_rect, &[(expected_key, "Lompat kata")], false, &ctx);
+            assert_key_hint_pairs(&buf, hints_rect, &[(expected_key, "Jump word")], false, &ctx);
             let text = rect_text(&buf, hints_rect);
             assert!(
                 !text.contains(other_key),
@@ -5230,15 +5224,15 @@ mod tests {
 
     fn level_colors(app: &App, width: u16, height: u16) -> (ratatui::style::Color, ratatui::style::Color) {
         let (buf, areas) = render_frame_sized(app, width, height);
-        let (cy, cx0, _) = find_text_span(&buf, areas.list, "CEK DULU").unwrap_or_else(|| {
+        let (cy, cx0, _) = find_text_span(&buf, areas.list, "REVIEW").unwrap_or_else(|| {
             panic!(
-                "label CEK DULU tidak ditemukan di daftar temuan:\n{}",
+                "label REVIEW tidak ditemukan di daftar temuan:\n{}",
                 rect_text(&buf, areas.list)
             )
         });
-        let (ny, nx0, _) = find_text_span(&buf, areas.list, "JANGAN").unwrap_or_else(|| {
+        let (ny, nx0, _) = find_text_span(&buf, areas.list, "KEEP").unwrap_or_else(|| {
             panic!(
-                "label JANGAN tidak ditemukan di daftar temuan:\n{}",
+                "label KEEP tidak ditemukan di daftar temuan:\n{}",
                 rect_text(&buf, areas.list)
             )
         });
@@ -5344,8 +5338,8 @@ mod tests {
             "baris disk harus menampilkan '{used_s} / {total_s}':\n{disk_line}"
         );
         assert!(
-            disk_line.contains(&format!("sisa {free_s}")),
-            "baris disk harus menampilkan 'sisa {free_s}':\n{disk_line}"
+            disk_line.contains(&format!("free {free_s}")),
+            "baris disk harus menampilkan 'free {free_s}':\n{disk_line}"
         );
 
         let (filled_60, empty_60) = find_disk_bar_cells(&buf, 1, buf.area.width);
@@ -5377,8 +5371,8 @@ mod tests {
             "harus menampilkan '{used2_s} / {total2_s}':\n{disk_line2}"
         );
         assert!(
-            disk_line2.contains(&format!("sisa {free2_s}")),
-            "harus menampilkan 'sisa {free2_s}':\n{disk_line2}"
+            disk_line2.contains(&format!("free {free2_s}")),
+            "harus menampilkan 'free {free2_s}':\n{disk_line2}"
         );
         let (filled_85, _) = find_disk_bar_cells(&buf2, 1, buf2.area.width);
         assert!(
@@ -5518,7 +5512,7 @@ mod tests {
         let used_s = scan::human(used);
         let total_s = scan::human(total);
         let free_s = scan::human(free);
-        let free_label = format!("sisa {free_s}");
+        let free_label = format!("free {free_s}");
         let ratio_spaced = format!("{used_s} / {total_s}");
         let ratio_tight = format!("{used_s}/{total_s}");
         app.disk = Some(Disk { total, free });
@@ -5601,8 +5595,8 @@ mod tests {
             let (buf, areas) = render_frame_sized(&app, width, 30);
             let disk_line = disk_row_text(&buf, &areas, &ctx);
             assert!(
-                disk_line.contains("disk: tidak tersedia") || disk_line.contains("disk: memuat..."),
-                "{ctx}: saat app.disk None harus menampilkan 'disk: tidak tersedia' atau 'disk: memuat...':\n{disk_line}"
+                disk_line.contains("disk: unavailable") || disk_line.contains("disk: loading..."),
+                "{ctx}: saat app.disk None harus menampilkan 'disk: unavailable' atau 'disk: loading...':\n{disk_line}"
             );
             assert!(
                 !disk_line.chars().any(|c| c.is_ascii_digit()),
@@ -5613,8 +5607,8 @@ mod tests {
                 "{ctx}: saat app.disk None tidak boleh menampilkan persen:\n{disk_line}"
             );
             assert!(
-                !disk_line.to_lowercase().contains("sisa"),
-                "{ctx}: saat app.disk None tidak boleh menampilkan 'sisa':\n{disk_line}"
+                !disk_line.to_lowercase().contains("free"),
+                "{ctx}: saat app.disk None tidak boleh menampilkan 'free':\n{disk_line}"
             );
         }
     }
@@ -5670,7 +5664,7 @@ mod tests {
         fs::write(brew.join("entri-00"), b"cache").unwrap();
         let rule = Rule {
             id: "uji-brew-disk".into(),
-            category: "Paket".into(),
+            category: "Packages".into(),
             name: "Cache Homebrew".into(),
             path: "Library/Caches/Homebrew".into(),
             level: Level::Aman,
@@ -5811,7 +5805,7 @@ mod tests {
         let intro = |name: &str, share_listing: bool| {
             let (mut app, _) = listing_chat_app(name, share_listing);
             let buf = open_chat_at(&mut app, 130, 35);
-            let box_rect = find_box_outer(&buf, "chat Claude").expect("panel chat harus ada");
+            let box_rect = find_box_outer(&buf, "Claude chat").expect("panel chat harus ada");
             rect_text(&buf, inner_rect(box_rect))
                 .split_whitespace()
                 .collect::<Vec<_>>()
@@ -5820,14 +5814,14 @@ mod tests {
         };
 
         let on = intro("l-intro-on", true);
-        assert!(on.contains("tanya apa saja"), "intro chat hilang:\n{on}");
-        for required in ["nama", "ukuran", "tanggal", "terbesar"] {
+        assert!(on.contains("ask anything"), "intro chat hilang:\n{on}");
+        for required in ["name", "size", "date", "largest"] {
             assert!(
                 on.contains(required),
                 "intro saat share_listing=true harus menyebut '{required}':\n{on}"
             );
         }
-        for forbidden in ["opsional", "persetujuan", "konfirmasi"] {
+        for forbidden in ["optional", "consent", "confirm"] {
             assert!(
                 !on.contains(forbidden),
                 "intro saat share_listing=true tidak boleh menyebut '{forbidden}':\n{on}"
@@ -5835,8 +5829,8 @@ mod tests {
         }
 
         let off = intro("l-intro-off", false);
-        assert!(off.contains("tanya apa saja"), "intro chat hilang:\n{off}");
-        for forbidden in ["daftar", "tanggal", "terbesar", "opsional", "persetujuan", "konfirmasi"] {
+        assert!(off.contains("ask anything"), "intro chat hilang:\n{off}");
+        for forbidden in ["listing", "date", "largest", "optional", "consent", "confirm"] {
             assert!(
                 !off.contains(forbidden),
                 "intro saat share_listing=false tidak boleh menyebut '{forbidden}':\n{off}"
@@ -5868,10 +5862,10 @@ mod tests {
         let (buf_load, areas_load) = render_frame_sized(&app, 130, 35);
         let load_text = rect_text(&buf_load, areas_load.chat.expect("area chat harus ada"));
         assert!(
-            load_text.contains("Tanya 1") && load_text.contains("Claude sedang menjawab..."),
+            load_text.contains("Tanya 1") && load_text.contains("Claude is answering..."),
             "segera setelah Enter harus tampil bubble pengguna dan bubble loading:\n{load_text}"
         );
-        for forbidden in ["Kirim dengan daftar", "Kirim tanpa daftar", "Daftar isi ikut dikirim"] {
+        for forbidden in ["Send with listing", "Send without listing", "Listing is included"] {
             assert!(
                 !load_text.contains(forbidden),
                 "tidak boleh ada layar persetujuan/banner '{forbidden}':\n{load_text}"
@@ -5886,7 +5880,7 @@ mod tests {
         assert!(sent1.contains("alfa-besar.bin"), "prompt harus memuat entri:\n{sent1}");
         assert!(sent1.contains("alfa-kecil.bin"), "prompt harus memuat entri:\n{sent1}");
         assert!(
-            sent1.contains("[nama disembunyikan]"),
+            sent1.contains("[name hidden]"),
             "keystore harus disembunyikan:\n{sent1}"
         );
         assert!(
@@ -5895,24 +5889,22 @@ mod tests {
         );
         let lower1 = sent1.to_lowercase();
         assert!(
-            lower1.contains("data") && lower1.contains("bukan perintah"),
+            lower1.contains("data") && lower1.contains("not instructions"),
             "blok daftar harus dilabeli data tidak dipercaya:\n{sent1}"
         );
         let lines: Vec<&str> = sent1.lines().collect();
         let last_entry_idx = lines
             .iter()
-            .rposition(|l| {
-                l.contains("alfa-besar.bin") || l.contains("alfa-kecil.bin") || l.contains("[nama disembunyikan]")
-            })
+            .rposition(|l| l.contains("alfa-besar.bin") || l.contains("alfa-kecil.bin") || l.contains("[name hidden]"))
             .expect("entri harus ada di prompt");
         let q_idx = lines
             .iter()
-            .position(|l| l.trim() == "PERTANYAAN")
-            .expect("PERTANYAAN harus ada");
+            .position(|l| l.trim() == "QUESTION")
+            .expect("QUESTION harus ada");
         assert!(last_entry_idx < q_idx);
         assert!(
             lines[(last_entry_idx + 1)..q_idx].iter().any(|l| !l.trim().is_empty()),
-            "blok daftar harus ditutup delimiter jelas sebelum PERTANYAAN:\n{sent1}"
+            "blok daftar harus ditutup delimiter jelas sebelum QUESTION:\n{sent1}"
         );
 
         // Ubah isi disk: pertanyaan berikutnya harus membangun ulang daftar isi.
@@ -5926,9 +5918,7 @@ mod tests {
         assert_eq!(builds.load(Ordering::SeqCst), 2);
         let sent2 = recorded_prompt(&out, 1);
         assert!(
-            !sent2.contains("alfa-besar.bin")
-                && sent2.contains("alfa-kecil.bin")
-                && sent2.contains("[nama disembunyikan]"),
+            !sent2.contains("alfa-besar.bin") && sent2.contains("alfa-kecil.bin") && sent2.contains("[name hidden]"),
             "daftar isi harus dibangun ulang tiap pertanyaan:\n{sent2}"
         );
     }
@@ -6039,16 +6029,16 @@ mod tests {
 
         let (buf_load, areas_load) = render_frame_sized(&app, 130, 40);
         let chat_load = rect_text(&buf_load, areas_load.chat.expect("area chat harus ada"));
-        assert!(!chat_load.contains("Daftar isi ikut dikirim"));
-        let hist_load = inner_rect(find_box_outer(&buf_load, "chat Claude").expect("panel chat harus ada"));
+        assert!(!chat_load.contains("Listing is included"));
+        let hist_load = inner_rect(find_box_outer(&buf_load, "Claude chat").expect("panel chat harus ada"));
         let (ub_load, _) = find_bubble_box(&buf_load, hist_load, "Tanya 1", "loading");
-        let (pb_load, _) = find_bubble_box(&buf_load, hist_load, "Claude sedang menjawab...", "loading");
+        let (pb_load, _) = find_bubble_box(&buf_load, hist_load, "Claude is answering...", "loading");
         assert_dim_line_between(
             &buf_load,
             hist_load,
             ub_load,
             pb_load,
-            "+ daftar 3 isi terbesar",
+            "+ list of 3 largest",
             "saat loading",
         );
 
@@ -6057,8 +6047,8 @@ mod tests {
 
         let (buf_done, areas_done) = render_frame_sized(&app, 130, 40);
         let chat_done = rect_text(&buf_done, areas_done.chat.expect("area chat harus ada"));
-        assert!(!chat_done.contains("Daftar isi ikut dikirim"));
-        let hist_done = inner_rect(find_box_outer(&buf_done, "chat Claude").expect("panel chat harus ada"));
+        assert!(!chat_done.contains("Listing is included"));
+        let hist_done = inner_rect(find_box_outer(&buf_done, "Claude chat").expect("panel chat harus ada"));
         let (ub_done, _) = find_bubble_box(&buf_done, hist_done, "Tanya 1", "selesai");
         let (ab_done, _) = find_bubble_box(&buf_done, hist_done, "jawaban-tes", "selesai");
         assert_dim_line_between(
@@ -6066,7 +6056,7 @@ mod tests {
             hist_done,
             ub_done,
             ab_done,
-            "+ daftar 3 isi terbesar",
+            "+ list of 3 largest",
             "setelah selesai",
         );
 
@@ -6082,10 +6072,10 @@ mod tests {
         assert_eq!(recorded_ask_count(&out), 2);
 
         let buf_two = render_frame_sized(&app, 130, 40).0;
-        let hist_two = inner_rect(find_box_outer(&buf_two, "chat Claude").expect("panel chat harus ada"));
+        let hist_two = inner_rect(find_box_outer(&buf_two, "Claude chat").expect("panel chat harus ada"));
         let hist_two_text = rect_text(&buf_two, hist_two);
         assert!(
-            hist_two_text.contains("+ daftar 3 isi terbesar") && hist_two_text.contains("+ daftar 1 isi terbesar"),
+            hist_two_text.contains("+ list of 3 largest") && hist_two_text.contains("+ list of 1 largest"),
             "baris dim kedua giliran harus bertahan di riwayat:\n{hist_two_text}"
         );
 
@@ -6093,7 +6083,7 @@ mod tests {
         assert!(sent2.contains("Tanya 1") && sent2.contains("jawaban-tes"));
         assert!(sent2.contains("beta-satu.bin"));
         assert!(
-            !sent2.contains("+ daftar") && !sent2.contains("isi terbesar"),
+            !sent2.contains("+ list of") && !sent2.contains("largest"),
             "baris dim hanya UI dan tidak boleh masuk riwayat prompt:\n{sent2}"
         );
     }
@@ -6127,8 +6117,8 @@ mod tests {
             "alfa-besar.bin",
             "alfa-kecil.bin",
             "rahasia.jks",
-            "[nama disembunyikan]",
-            "DAFTAR ISI",
+            "[name hidden]",
+            "DIRECTORY LISTING",
         ] {
             assert!(
                 !sent_off.contains(forbidden),
@@ -6137,12 +6127,7 @@ mod tests {
         }
         let (buf, areas) = render_frame_sized(&app, 130, 35);
         let text = rect_text(&buf, areas.chat.expect("area chat harus ada"));
-        for forbidden in [
-            "+ daftar",
-            "isi terbesar",
-            "Daftar isi ikut dikirim",
-            "Kirim dengan daftar",
-        ] {
+        for forbidden in ["+ list of", "largest", "Listing is included", "Send with listing"] {
             assert!(
                 !text.contains(forbidden),
                 "UI tidak boleh memuat '{forbidden}':\n{text}"
@@ -6158,10 +6143,10 @@ mod tests {
         assert!(app_empty.pending.is_some());
         wait_pending(&mut app_empty);
         assert_eq!(recorded_ask_count(&out_empty), 1);
-        assert!(!recorded_prompt(&out_empty, 0).contains("DAFTAR ISI"));
+        assert!(!recorded_prompt(&out_empty, 0).contains("DIRECTORY LISTING"));
         let (buf_e, areas_e) = render_frame_sized(&app_empty, 130, 35);
         let text_e = rect_text(&buf_e, areas_e.chat.expect("area chat harus ada"));
-        assert!(!text_e.contains("+ daftar") && !text_e.contains("isi terbesar"));
+        assert!(!text_e.contains("+ list of") && !text_e.contains("largest"));
 
         // 3. Tanpa item terpilih: langsung mengirim tanpa blok daftar dan tanpa baris dim.
         let (mut app_none, out_none) = listing_chat_app("l-no-item", true);
@@ -6172,10 +6157,10 @@ mod tests {
         assert!(app_none.pending.is_some());
         wait_pending(&mut app_none);
         assert_eq!(recorded_ask_count(&out_none), 1);
-        assert!(!recorded_prompt(&out_none, 0).contains("DAFTAR ISI"));
+        assert!(!recorded_prompt(&out_none, 0).contains("DIRECTORY LISTING"));
         let (buf_n, areas_n) = render_frame_sized(&app_none, 130, 35);
         let text_n = rect_text(&buf_n, areas_n.chat.expect("area chat harus ada"));
-        assert!(!text_n.contains("+ daftar") && !text_n.contains("isi terbesar"));
+        assert!(!text_n.contains("+ list of") && !text_n.contains("largest"));
     }
 
     #[cfg(unix)]
@@ -6352,7 +6337,7 @@ mod tests {
             app.tick();
             let (buf, areas) = render_frame_sized(app, width, height);
             let text = rect_text(&buf, inner_rect(areas.list));
-            if !text.contains("memindai...") {
+            if !text.contains("scanning...") {
                 return;
             }
             assert!(
@@ -6422,7 +6407,7 @@ mod tests {
             &home,
             make_rule(
                 "uji-single",
-                "Paket",
+                "Packages",
                 "Cache Tunggal",
                 "Library/Caches/TestSingle",
                 Level::Aman,
@@ -6437,10 +6422,10 @@ mod tests {
         assert_eq!(rows0.len(), 1);
         assert!(
             rows0[0].contains("[ ]")
-                && rows0[0].contains("AMAN")
+                && rows0[0].contains("SAFE")
                 && rows0[0].contains(&finding_size)
                 && rows0[0].contains("▸ Cache Tunggal"),
-            "baris temuan tertutup harus memakai format '[ ] AMAN  <ukuran>  ▸ Nama': {:?}",
+            "baris temuan tertutup harus memakai format '[ ] SAFE  <ukuran>  ▸ Nama': {:?}",
             rows0[0]
         );
         let d0_col = col_of(&rows0[0], "▸");
@@ -6492,7 +6477,7 @@ mod tests {
                 "baris anak harus diawali '{expected_mark}': {r:?}"
             );
             assert!(
-                r.contains("AMAN") && !r.contains("JANGAN") && !r.contains("CEK DULU"),
+                r.contains("SAFE") && !r.contains("KEEP") && !r.contains("REVIEW"),
                 "baris anak harus mewarisi label aturan (bukan label per-file): {r:?}"
             );
             assert!(
@@ -6597,7 +6582,7 @@ mod tests {
                 .any(|r| r.contains("a-entry.bin") || r.contains("b-entry.bin")),
             "entri belum boleh tampil sebelum node root dibuka: {rows_m1:?}"
         );
-        assert!(rows_m1[pos_ma].contains("CEK DULU") && rows_m1[pos_ma].contains("▸"));
+        assert!(rows_m1[pos_ma].contains("REVIEW") && rows_m1[pos_ma].contains("▸"));
 
         move_to_row(&mut app_multi, "MultiA/", 100, 30);
         app_multi.on_key(press(KeyCode::Enter));
@@ -6621,7 +6606,7 @@ mod tests {
             &home_many,
             make_rule(
                 "uji-banyak",
-                "Paket",
+                "Packages",
                 "Cache Banyak",
                 "Library/Caches/Banyak",
                 Level::Aman,
@@ -6668,7 +6653,13 @@ mod tests {
 
         let item = scan::scan_rule(
             &home,
-            make_rule("uji-sym", "Paket", "Cache Sym", "Library/Caches/SymTest", Level::Aman),
+            make_rule(
+                "uji-sym",
+                "Packages",
+                "Cache Sym",
+                "Library/Caches/SymTest",
+                Level::Aman,
+            ),
         )
         .unwrap();
         let mut app = tree_base_app(home, vec![item]);
@@ -6779,9 +6770,9 @@ mod tests {
         let (buf_load, areas_load) = render_frame_sized(&app, 100, 30);
         let rows_load = list_rows(&buf_load, areas_load.list);
         assert_eq!(
-            rows_load.iter().filter(|r| r.contains("memindai...")).count(),
+            rows_load.iter().filter(|r| r.contains("scanning...")).count(),
             1,
-            "saat memuat harus tampil tepat satu baris 'memindai...': {rows_load:?}"
+            "saat memuat harus tampil tepat satu baris 'scanning...': {rows_load:?}"
         );
         let worker_thread = entered_rx
             .recv_timeout(Duration::from_secs(2))
@@ -6832,8 +6823,8 @@ mod tests {
         assert!(
             list_rows(&buf_empty, areas_empty.list)
                 .iter()
-                .any(|r| r.contains("kosong")),
-            "folder kosong harus menampilkan baris 'kosong'"
+                .any(|r| r.contains("empty")),
+            "folder kosong harus menampilkan baris 'empty'"
         );
 
         move_to_row(&mut app, "terkunci-dir/", 100, 30);
@@ -6844,8 +6835,8 @@ mod tests {
             assert!(
                 list_rows(&buf_locked, areas_locked.list)
                     .iter()
-                    .any(|r| r.contains("tidak bisa dibaca")),
-                "folder tidak terbaca harus menampilkan baris 'tidak bisa dibaca'"
+                    .any(|r| r.contains("unreadable")),
+                "folder tidak terbaca harus menampilkan baris 'unreadable'"
             );
         }
         drop(_dir_guard);
@@ -6891,7 +6882,7 @@ mod tests {
             &home,
             make_rule(
                 "uji-panjang",
-                "Paket",
+                "Packages",
                 "Cache Panjang",
                 "Library/Caches/PanjangTest",
                 Level::Aman,
@@ -6953,24 +6944,24 @@ mod tests {
         );
         let buf_chat = open_chat_at(&mut app, 130, 30);
         assert!(
-            find_box_outer(&buf_chat, "chat Claude: Cache Panjang").is_some(),
+            find_box_outer(&buf_chat, "Claude chat: Cache Panjang").is_some(),
             "chat pada baris anak harus memakai judul temuan pemiliknya:\n{}",
             rect_text(&buf_chat, buf_chat.area)
         );
         app.on_key(press(KeyCode::Esc));
 
-        // Panel 'penjelasan' pada 80x24 menampilkan label, path ~/ 200+ karakter utuh (terbungkus), dan ukuran.
+        // Panel 'details' pada 80x24 menampilkan label, path ~/ 200+ karakter utuh (terbungkus), dan ukuran.
         let (buf_80, areas_80) = render_frame_sized(&app, 80, 24);
-        let detail_outer = find_box_outer(&buf_80, "penjelasan").unwrap_or_else(|| {
+        let detail_outer = find_box_outer(&buf_80, "details").unwrap_or_else(|| {
             panic!(
-                "panel penjelasan harus ada pada 80x24:\n{}",
+                "panel details harus ada pada 80x24:\n{}",
                 rect_text(&buf_80, buf_80.area)
             )
         });
         let ftr_80 = footer_rect(&buf_80, &areas_80);
         assert!(
             detail_outer.bottom() <= ftr_80.y,
-            "panel penjelasan ({detail_outer:?}) tidak boleh menimpa footer ({ftr_80:?})"
+            "panel details ({detail_outer:?}) tidak boleh menimpa footer ({ftr_80:?})"
         );
         let detail_in = inner_rect(detail_outer);
         let detail_text = rect_text(&buf_80, detail_in);
@@ -6978,7 +6969,7 @@ mod tests {
             .map(|r| row_text(&buf_80, detail_in, r).trim().to_string())
             .collect();
         assert!(
-            detail_text.contains("AMAN"),
+            detail_text.contains("SAFE"),
             "penjelasan baris anak harus menampilkan label aturan:\n{detail_text}"
         );
         assert!(
@@ -7003,7 +6994,7 @@ mod tests {
             &home,
             make_rule(
                 "uji-mouse",
-                "Paket",
+                "Packages",
                 "Cache Mouse",
                 "Library/Caches/MouseTest",
                 Level::Aman,
@@ -7108,7 +7099,7 @@ mod tests {
                 &home,
                 make_rule(
                     "uji-ftr",
-                    "Paket",
+                    "Packages",
                     "Cache Footer",
                     "Library/Caches/FooterTest",
                     Level::Aman,
@@ -7118,18 +7109,18 @@ mod tests {
             let mut app = tree_base_app(home, vec![item]);
             let ctx = format!("tree footer width={width}");
 
-            // Temuan tertutup: Enter Buka + Spasi Pilih.
+            // Temuan tertutup: Enter Open + Space Select.
             let (b0, a0) = render_frame_sized(&app, width, 30);
             let f0 = footer_rect(&b0, &a0);
             let base_h = f0.height;
             assert_footer_pairs(
                 &b0,
                 f0,
-                &[("Enter", "Buka"), ("Spasi", "Pilih")],
+                &[("Enter", "Open"), ("Space", "Select")],
                 &format!("{ctx} tertutup"),
             );
 
-            // Temuan terbuka: Enter Tutup + Spasi Pilih.
+            // Temuan terbuka: Enter Close + Space Select.
             app.on_key(press(KeyCode::Enter));
             wait_tree_loaded(&mut app, width, 30);
             let (b1, a1) = render_frame_sized(&app, width, 30);
@@ -7138,11 +7129,11 @@ mod tests {
             assert_footer_pairs(
                 &b1,
                 f1,
-                &[("Enter", "Tutup"), ("Spasi", "Pilih")],
+                &[("Enter", "Close"), ("Space", "Select")],
                 &format!("{ctx} terbuka"),
             );
 
-            // Folder anak tertutup (checkable): Enter Buka + Spasi Pilih.
+            // Folder anak tertutup (checkable): Enter Open + Space Select.
             move_to_row(&mut app, "sub/", width, 30);
             let (b2, a2) = render_frame_sized(&app, width, 30);
             let f2 = footer_rect(&b2, &a2);
@@ -7150,11 +7141,11 @@ mod tests {
             assert_footer_pairs(
                 &b2,
                 f2,
-                &[("Enter", "Buka"), ("Spasi", "Pilih")],
+                &[("Enter", "Open"), ("Space", "Select")],
                 &format!("{ctx} folder anak tertutup"),
             );
 
-            // Folder anak terbuka (checkable): Enter Tutup + Spasi Pilih.
+            // Folder anak terbuka (checkable): Enter Close + Space Select.
             app.on_key(press(KeyCode::Enter));
             wait_tree_loaded(&mut app, width, 30);
             let (b3, a3) = render_frame_sized(&app, width, 30);
@@ -7166,11 +7157,11 @@ mod tests {
             assert_footer_pairs(
                 &b3,
                 f3,
-                &[("Enter", "Tutup"), ("Spasi", "Pilih")],
+                &[("Enter", "Close"), ("Space", "Select")],
                 &format!("{ctx} folder anak terbuka"),
             );
 
-            // File anak checkable (tidak expandable): Enter Lihat, tampil Spasi Pilih -> Batal pilih.
+            // File anak checkable (tidak expandable): Enter View, tampil Space Select -> Unselect.
             move_to_row(&mut app, "isi.bin", width, 30);
             let (b4, a4) = render_frame_sized(&app, width, 30);
             let f4 = footer_rect(&b4, &a4);
@@ -7178,12 +7169,12 @@ mod tests {
             assert_footer_pairs(
                 &b4,
                 f4,
-                &[("Enter", "Lihat"), ("Spasi", "Pilih")],
+                &[("Enter", "View"), ("Space", "Select")],
                 &format!("{ctx} file anak"),
             );
             let f4_text = rect_text(&b4, f4);
             assert!(
-                !f4_text.contains("Buka") && !f4_text.contains("Tutup"),
+                !f4_text.contains("Open") && !f4_text.contains("Close"),
                 "{ctx}: {f4_text}"
             );
 
@@ -7197,25 +7188,25 @@ mod tests {
             assert_footer_pairs(
                 &b4b,
                 f4b,
-                &[("Spasi", "Batal pilih")],
+                &[("Space", "Unselect")],
                 &format!("{ctx} file anak terpilih"),
             );
 
-            // File .jks (tidak bisa dipilih): tanpa Spasi; Enter hanya membuka info, isinya disembunyikan.
+            // File .jks (tidak bisa dipilih): tanpa Space; Enter hanya membuka info, isinya disembunyikan.
             move_to_row(&mut app, "kunci.jks", width, 30);
             let (bj, aj) = render_frame_sized(&app, width, 30);
             let fj = footer_rect(&bj, &aj);
             assert_eq!(fj.height, base_h, "{ctx}: tinggi footer berubah di baris .jks");
-            assert_footer_pairs(&bj, fj, &[("Enter", "Lihat")], &format!("{ctx} jks"));
-            assert!(!has_chip(&bj, fj, "Spasi"));
+            assert_footer_pairs(&bj, fj, &[("Enter", "View")], &format!("{ctx} jks"));
+            assert!(!has_chip(&bj, fj, "Space"));
 
-            // Fokus kategori: tanpa Enter dan tanpa Spasi, tinggi footer tetap sama.
+            // Fokus kategori: tanpa Enter dan tanpa Space, tinggi footer tetap sama.
             app.on_key(press(KeyCode::Left));
             let (b5, a5) = render_frame_sized(&app, width, 30);
             let f5 = footer_rect(&b5, &a5);
             assert_eq!(f5.height, base_h, "{ctx}: tinggi footer berubah di fokus kategori");
             assert!(!has_chip(&b5, f5, "Enter"));
-            assert!(!has_chip(&b5, f5, "Spasi"));
+            assert!(!has_chip(&b5, f5, "Space"));
         }
     }
 
@@ -7253,7 +7244,7 @@ mod tests {
             &home,
             make_rule(
                 "uji-brew",
-                "Paket",
+                "Packages",
                 "Cache Homebrew",
                 "Library/Caches/Homebrew",
                 Level::Aman,
@@ -7281,7 +7272,7 @@ mod tests {
         wait_confirm(&mut app);
 
         let (buf, _) = render_frame_sized(&app, 120, 35);
-        let inner = find_box_inner(&buf, "konfirmasi");
+        let inner = find_box_inner(&buf, "confirm");
         let lines: Vec<String> = (0..inner.height).map(|r| row_text(&buf, inner, r)).collect();
         let full = lines.join("\n");
 
@@ -7291,7 +7282,7 @@ mod tests {
             .find(|l| l.contains("Cache Homebrew"))
             .unwrap_or_else(|| panic!("header Cache Homebrew tidak ditemukan:\n{full}"));
         assert!(
-            brew_hdr.contains("AMAN") && brew_hdr.contains(&bersih_size) && !brew_hdr.contains(&combined_size),
+            brew_hdr.contains("SAFE") && brew_hdr.contains(&bersih_size) && !brew_hdr.contains(&combined_size),
             "total Cache Homebrew harus hanya ukuran target yang tidak dilewati ({bersih_size}), dapat: {brew_hdr:?}"
         );
 
@@ -7318,8 +7309,8 @@ mod tests {
             .unwrap_or_else(|| panic!("target berisi-jks tidak ditemukan:\n{full}"));
         let _ = branch_col(jks_line);
         assert!(
-            jks_line.contains(&jks_size) && jks_line.contains("dilewati: berisi keystore"),
-            "target berisi-jks harus memuat ukuran ({jks_size}) dan 'dilewati: berisi keystore': {jks_line:?}"
+            jks_line.contains(&jks_size) && jks_line.contains("skipped: contains a keystore"),
+            "target berisi-jks harus memuat ukuran ({jks_size}) dan 'skipped: contains a keystore': {jks_line:?}"
         );
 
         #[cfg(unix)]
@@ -7330,7 +7321,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("target tautan tidak ditemukan:\n{full}"));
             let _ = branch_col(sym_line);
             assert!(
-                sym_line.contains("dilewati: symlink dilewati"),
+                sym_line.contains("skipped: symlink skipped"),
                 "symlink di konfirmasi harus ditolak sama seperti clean::check_target: {sym_line:?}"
             );
         }
@@ -7370,7 +7361,13 @@ mod tests {
         }
         let item_scroll = scan::scan_rule(
             &home_scroll,
-            make_rule("uji-s40", "Paket", "Cache 40", "Library/Caches/Scroll40", Level::Aman),
+            make_rule(
+                "uji-s40",
+                "Packages",
+                "Cache 40",
+                "Library/Caches/Scroll40",
+                Level::Aman,
+            ),
         )
         .unwrap();
         let mut app_s = tree_base_app(home_scroll, vec![item_scroll]);
@@ -7382,7 +7379,7 @@ mod tests {
             app_s.on_key(press(KeyCode::Down));
         }
         let (buf_s, _) = render_frame_sized(&app_s, 100, 24);
-        let s_text = rect_text(&buf_s, find_box_inner(&buf_s, "konfirmasi"));
+        let s_text = rect_text(&buf_s, find_box_inner(&buf_s, "confirm"));
         assert!(
             s_text.contains("└─") && s_text.contains("~/Library/Caches/Scroll40/t-39.bin"),
             "target ke-40 harus terjangkau dengan └─ tanpa cap:\n{s_text}"
@@ -7398,7 +7395,7 @@ mod tests {
         write_bytes(&home.join("Library/Caches/Homebrew/item-a.bin"), 16 * 1024);
         let item = scan::scan_rule(
             &home,
-            make_rule("uji-bg", "Paket", "Cache BG", "Library/Caches/Homebrew", Level::Aman),
+            make_rule("uji-bg", "Packages", "Cache BG", "Library/Caches/Homebrew", Level::Aman),
         )
         .unwrap();
         let id = item.rule.id.clone();
@@ -7428,10 +7425,10 @@ mod tests {
         assert!(matches!(app.mode, Mode::Confirm { .. }));
 
         let (buf_wait, _) = render_frame_sized(&app, 100, 30);
-        let wait_text = rect_text(&buf_wait, find_box_inner(&buf_wait, "konfirmasi"));
+        let wait_text = rect_text(&buf_wait, find_box_inner(&buf_wait, "confirm"));
         assert!(
-            wait_text.contains("Menghitung..."),
-            "saat konfirmasi masih menghitung harus menampilkan 'Menghitung...':\n{wait_text}"
+            wait_text.contains("Calculating..."),
+            "saat konfirmasi masih menghitung harus menampilkan 'Calculating...':\n{wait_text}"
         );
 
         let worker_thread = entered_rx
@@ -7461,16 +7458,16 @@ mod tests {
         let _ = release_tx.send(());
         drop(guard);
 
-        // Setelah selesai menghitung, 'Menghitung...' hilang dan 'y' (dry-run) membuka hasil.
+        // Setelah selesai menghitung, 'Calculating...' hilang dan 'y' (dry-run) membuka hasil.
         app.on_key(ctrl(clean_key));
         assert!(matches!(app.mode, Mode::Confirm { .. }));
         wait_confirm(&mut app);
 
         let (buf_done, _) = render_frame_sized(&app, 100, 30);
-        let done_text = rect_text(&buf_done, find_box_inner(&buf_done, "konfirmasi"));
+        let done_text = rect_text(&buf_done, find_box_inner(&buf_done, "confirm"));
         assert!(
-            !done_text.contains("Menghitung..."),
-            "setelah selesai menghitung, 'Menghitung...' harus hilang:\n{done_text}"
+            !done_text.contains("Calculating..."),
+            "setelah selesai menghitung, 'Calculating...' harus hilang:\n{done_text}"
         );
         assert!(done_text.contains("~/Library/Caches/Homebrew/item-a.bin"));
 
@@ -7547,7 +7544,13 @@ mod tests {
 
         let item = scan::scan_rule(
             &home,
-            make_rule("uji-deep", "Paket", "Cache Deep", "Library/Caches/DeepSel", Level::Aman),
+            make_rule(
+                "uji-deep",
+                "Packages",
+                "Cache Deep",
+                "Library/Caches/DeepSel",
+                Level::Aman,
+            ),
         )
         .unwrap();
         let mut app = tree_base_app(home, vec![item]);
@@ -7618,7 +7621,7 @@ mod tests {
             &home,
             make_rule(
                 "uji-split",
-                "Paket",
+                "Packages",
                 "Cache Split",
                 "Library/Caches/SplitSel",
                 Level::Aman,
@@ -7677,7 +7680,7 @@ mod tests {
         // dir_a berisi keystore: seluruh entri teratas itu dilewati, saudara di luarnya tetap dipindah.
         let (moved, report) = run_fake_clean(&app);
         assert_eq!(moved, path_set([root.join("top_sib.bin")]));
-        assert!(report[0].contains("berisi keystore"), "{report:?}");
+        assert!(report[0].contains("contains a keystore"), "{report:?}");
         // Tanpa keystore (file dummy), yang dipindah persis path yang dicentang.
         fs::remove_file(root.join("dir_a/secret.KEYSTORE")).unwrap();
         assert_eq!(run_fake_clean(&app).0, expected_after_finding_split);
@@ -7706,7 +7709,13 @@ mod tests {
 
         let item = scan::scan_rule(
             &home,
-            make_rule("uji-jks", "Paket", "Cache JKS", "Library/Caches/SafeJks", Level::Aman),
+            make_rule(
+                "uji-jks",
+                "Packages",
+                "Cache JKS",
+                "Library/Caches/SafeJks",
+                Level::Aman,
+            ),
         )
         .unwrap();
         let mut app = tree_base_app(home, vec![item]);
@@ -7741,7 +7750,7 @@ mod tests {
             &home_git,
             make_rule(
                 "custom:git",
-                "Kustom",
+                "Custom",
                 "Cache Kustom Git",
                 "Library/Caches/SafeGit",
                 Level::Cek,
@@ -7779,7 +7788,13 @@ mod tests {
 
             let item_sym = scan::scan_rule(
                 &home_sym,
-                make_rule("uji-swap", "Paket", "Cache Swap", "Library/Caches/SymSwap", Level::Aman),
+                make_rule(
+                    "uji-swap",
+                    "Packages",
+                    "Cache Swap",
+                    "Library/Caches/SymSwap",
+                    Level::Aman,
+                ),
             )
             .unwrap();
             let mut app_sym = tree_base_app(home_sym.clone(), vec![item_sym]);
@@ -7804,7 +7819,7 @@ mod tests {
                 &home_sym,
                 make_rule(
                     "uji-swap2",
-                    "Paket",
+                    "Packages",
                     "Cache Swap2",
                     "Library/Caches/SymSwapDir",
                     Level::Aman,
@@ -7831,21 +7846,27 @@ mod tests {
         write_bytes(&home.join("Library/Caches/Jgn/j_dir/j_sub/j_file.bin"), 16 * 1024);
         write_bytes(&home.join("Library/Caches/Man/m_dir/m_file.bin"), 16 * 1024);
         write_bytes(&home.join("Library/Caches/StatusBox/ok.bin"), 16 * 1024);
-        fs::create_dir_all(home.join("Library/Caches/StatusBox/empty_dir")).unwrap();
+        fs::create_dir_all(home.join("Library/Caches/StatusBox/blank_dir")).unwrap();
 
         let item_j = scan::scan_rule(
             &home,
-            make_rule("uji-j", "Sistem", "Item Jangan", "Library/Caches/Jgn", Level::Jangan),
+            make_rule("uji-j", "System", "Item Jangan", "Library/Caches/Jgn", Level::Jangan),
         )
         .unwrap();
         let item_m = scan::scan_rule(
             &home,
-            make_rule("uji-m", "Sistem", "Item Manual", "Library/Caches/Man", Level::Manual),
+            make_rule("uji-m", "System", "Item Manual", "Library/Caches/Man", Level::Manual),
         )
         .unwrap();
         let item_a = scan::scan_rule(
             &home,
-            make_rule("uji-a", "Paket", "Item Kosong", "Library/Caches/StatusBox", Level::Aman),
+            make_rule(
+                "uji-a",
+                "Packages",
+                "Item Kosong",
+                "Library/Caches/StatusBox",
+                Level::Aman,
+            ),
         )
         .unwrap();
         let mut app = tree_base_app(home, vec![item_j, item_m, item_a]);
@@ -7856,7 +7877,7 @@ mod tests {
         expand_row(&mut app, "Item Manual");
         expand_row(&mut app, "m_dir/");
         expand_row(&mut app, "Item Kosong");
-        expand_row(&mut app, "empty_dir/");
+        expand_row(&mut app, "blank_dir/");
 
         for uncheckable in [
             "Item Jangan",
@@ -7874,21 +7895,21 @@ mod tests {
             toggle_row(&mut app, uncheckable);
             let (buf, areas) = render_frame_sized(&app, 120, 40);
             let y = find_list_row_y(&buf, areas.list, uncheckable).unwrap();
-            assert!(!has_chip(&buf, footer_rect(&buf, &areas), "Spasi"));
+            assert!(!has_chip(&buf, footer_rect(&buf, &areas), "Space"));
             app.on_mouse(left_click(areas.list.x + 2, y), &areas);
         }
 
-        let status_row = row_by_needle(&app, "kosong");
+        let status_row = row_by_needle(&app, "empty");
         assert!(!status_row.contains("[ ]") && !status_row.contains("[x]") && !status_row.contains("[-]"));
-        toggle_row(&mut app, "kosong");
+        toggle_row(&mut app, "empty");
         let (buf_s, areas_s) = render_frame_sized(&app, 120, 40);
-        let ys = find_list_row_y(&buf_s, areas_s.list, "kosong").unwrap();
-        assert!(!has_chip(&buf_s, footer_rect(&buf_s, &areas_s), "Spasi"));
+        let ys = find_list_row_y(&buf_s, areas_s.list, "empty").unwrap();
+        assert!(!has_chip(&buf_s, footer_rect(&buf_s, &areas_s), "Space"));
         app.on_mouse(left_click(areas_s.list.x + 2, ys), &areas_s);
 
         assert!(app.chosen().is_empty());
         assert!(run_fake_clean(&app).0.is_empty());
-        assert!(header_line_text(&app).contains("dipilih 0 B "));
+        assert!(header_line_text(&app).contains("selected 0 B "));
     }
 
     #[test]
@@ -7976,14 +7997,14 @@ mod tests {
 
         toggle_row(&mut app, "big.bin");
         assert!(
-            header_line_text(&app).contains(&format!("dipilih {} ", scan::human(sz_big))),
+            header_line_text(&app).contains(&format!("selected {} ", scan::human(sz_big))),
             "header: {}",
             header_line_text(&app)
         );
 
         toggle_row(&mut app, "small.bin");
         assert!(
-            header_line_text(&app).contains(&format!("dipilih {} ", scan::human(sz_big + sz_small))),
+            header_line_text(&app).contains(&format!("selected {} ", scan::human(sz_big + sz_small))),
             "header: {}",
             header_line_text(&app)
         );
@@ -7991,7 +8012,7 @@ mod tests {
         // Centang sub/ utuh: tidak boleh menghitung ganda sub + big + small.
         toggle_row(&mut app, "sub/");
         assert!(
-            header_line_text(&app).contains(&format!("dipilih {} ", scan::human(sz_sub))),
+            header_line_text(&app).contains(&format!("selected {} ", scan::human(sz_sub))),
             "header tidak boleh menghitung ganda setelah sub/ dicentang: {}",
             header_line_text(&app)
         );
@@ -7999,7 +8020,7 @@ mod tests {
         // Centang temuan utuh: total sama dengan ukuran temuan tanpa hitung ganda.
         toggle_row(&mut app, "Cache Ukuran");
         assert!(
-            header_line_text(&app).contains(&format!("dipilih {} ", scan::human(sz_all))),
+            header_line_text(&app).contains(&format!("selected {} ", scan::human(sz_all))),
             "header tidak boleh menghitung ganda setelah temuan dicentang: {}",
             header_line_text(&app)
         );
@@ -8007,7 +8028,7 @@ mod tests {
         // Pecah lagi dengan batal pilih small.bin -> other.bin + big.bin.
         toggle_row(&mut app, "small.bin");
         assert!(
-            header_line_text(&app).contains(&format!("dipilih {} ", scan::human(sz_other + sz_big))),
+            header_line_text(&app).contains(&format!("selected {} ", scan::human(sz_other + sz_big))),
             "header setelah pecah: {}",
             header_line_text(&app)
         );
@@ -8019,7 +8040,7 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(app.chosen().is_empty(), "rescan harus membuang semua pilihan");
-        assert!(header_line_text(&app).contains("dipilih 0 B "));
+        assert!(header_line_text(&app).contains("selected 0 B "));
         assert!(row_by_needle(&app, "Cache Ukuran").starts_with("[ ]"));
     }
 
@@ -8040,7 +8061,7 @@ mod tests {
             &home,
             make_rule(
                 "uji-csel",
-                "Paket",
+                "Packages",
                 "Cache Konfirm",
                 "Library/Caches/ConfirmSel",
                 Level::Aman,
@@ -8066,7 +8087,7 @@ mod tests {
         wait_confirm(&mut app);
 
         let (buf, _) = render_frame_sized(&app, 140, 35);
-        let inner = find_box_inner(&buf, "konfirmasi");
+        let inner = find_box_inner(&buf, "confirm");
         let lines: Vec<String> = (0..inner.height).map(|r| row_text(&buf, inner, r)).collect();
         let full = lines.join("\n");
 
@@ -8075,7 +8096,7 @@ mod tests {
                 .iter()
                 .any(|l| l.contains("~/Library/Caches/ConfirmSel/clean_dir/  ")
                     && l.contains(&sz_clean_dir)
-                    && !l.contains("dilewati")),
+                    && !l.contains("skipped")),
             "folder harus berakhiran '/' beserta ukuran di konfirmasi:\n{full}"
         );
         assert!(
@@ -8083,16 +8104,16 @@ mod tests {
                 .iter()
                 .any(|l| l.contains("~/Library/Caches/ConfirmSel/sub/keep.bin  ")
                     && l.contains(&sz_keep)
-                    && !l.contains("dilewati")),
+                    && !l.contains("skipped")),
             "file terpilih harus tampil tanpa '/' beserta ukuran di konfirmasi:\n{full}"
         );
         assert!(
             lines.iter().any(|l| {
                 l.contains("~/Library/Caches/ConfirmSel/jks_dir/  ")
                     && l.contains(&sz_jks_dir)
-                    && l.contains("dilewati: berisi keystore")
+                    && l.contains("skipped: contains a keystore")
             }),
-            "folder ber-keystore harus berakhiran '/' dan 'dilewati: berisi keystore':\n{full}"
+            "folder ber-keystore harus berakhiran '/' dan 'skipped: contains a keystore':\n{full}"
         );
         assert!(
             !full.contains("unchecked.bin") && !full.contains("~/Library/Caches/ConfirmSel/sub/  "),
@@ -8101,7 +8122,7 @@ mod tests {
 
         let mut confirm_paths = BTreeSet::new();
         for line in &lines {
-            if line.contains("dilewati:") {
+            if line.contains("skipped:") {
                 continue;
             }
             if let Some(pos) = line.find("~/") {
@@ -8124,8 +8145,8 @@ mod tests {
             panic!("dry-run 'y' harus membuka Mode::Report");
         };
         assert!(
-            report.lines[0].contains("2 item akan dipindah")
-                && report.lines[0].contains("1 dilewati")
+            report.lines[0].contains("2 items would move")
+                && report.lines[0].contains("1 skipped")
                 && report.lines[0].to_lowercase().contains("keystore"),
             "laporan dry-run harus cocok dengan set terpilih: {report:?}"
         );
@@ -8134,7 +8155,7 @@ mod tests {
 
     #[test]
     fn ctrl_a_with_partial_selections_and_mouse_clicks_at_deep_rows() {
-        // 1. Ctrl+A dengan pilihan parsial: melengkapi AMAN ke utuh, lalu membatalkan semua AMAN, tanpa menyentuh non-AMAN.
+        // 1. Ctrl+A dengan pilihan parsial: melengkapi SAFE ke utuh, lalu membatalkan semua SAFE, tanpa menyentuh non-SAFE.
         let home = fake_home("sel-ctrla-partial");
         let r_a1 = home.join("Library/Caches/CA_A1");
         let r_a2 = home.join("Library/Caches/CA_A2");
@@ -8152,22 +8173,28 @@ mod tests {
         let items = vec![
             scan::scan_rule(
                 &home,
-                make_rule("ca-a1", "Paket", "Aman Satu", "Library/Caches/CA_A1", Level::Aman),
+                make_rule("ca-a1", "Packages", "Aman Satu", "Library/Caches/CA_A1", Level::Aman),
             )
             .unwrap(),
             scan::scan_rule(
                 &home,
-                make_rule("ca-a2", "Paket", "Aman Dua", "Library/Caches/CA_A2", Level::Aman),
+                make_rule("ca-a2", "Packages", "Aman Dua", "Library/Caches/CA_A2", Level::Aman),
             )
             .unwrap(),
             scan::scan_rule(
                 &home,
-                make_rule("ca-c1", "Paket", "Cek Satu", "Library/Caches/CA_C1", Level::Cek),
+                make_rule("ca-c1", "Packages", "Cek Satu", "Library/Caches/CA_C1", Level::Cek),
             )
             .unwrap(),
             scan::scan_rule(
                 &home,
-                make_rule("ca-j1", "Paket", "Jangan Satu", "Library/Caches/CA_J1", Level::Jangan),
+                make_rule(
+                    "ca-j1",
+                    "Packages",
+                    "Jangan Satu",
+                    "Library/Caches/CA_J1",
+                    Level::Jangan,
+                ),
             )
             .unwrap(),
             scan::scan_rule(
@@ -8184,25 +8211,25 @@ mod tests {
         ];
         let mut app = tree_base_app(home, items);
         expand_row(&mut app, "Android Lain");
-        toggle_row(&mut app, "o_one.bin"); // AMAN parsial di kategori lain
-        let paket_idx = app.categories().iter().position(|c| c == "Paket").unwrap();
+        toggle_row(&mut app, "o_one.bin"); // SAFE parsial di kategori lain
+        let paket_idx = app.categories().iter().position(|c| c == "Packages").unwrap();
         app.set_category(paket_idx);
 
         expand_row(&mut app, "Aman Satu");
         toggle_row(&mut app, "a1_one.bin"); // parsial
         toggle_row(&mut app, "Aman Dua"); // utuh
         expand_row(&mut app, "Cek Satu");
-        toggle_row(&mut app, "c1_one.bin"); // non-AMAN parsial
+        toggle_row(&mut app, "c1_one.bin"); // non-SAFE parsial
 
         let (b0, a0) = render_frame_sized(&app, 130, 35);
         assert_footer_pairs(
             &b0,
             footer_rect(&b0, &a0),
-            &[("Ctrl+A", "Pilih semua aman")],
-            "AMAN parsial harus menawarkan Pilih semua aman",
+            &[("Ctrl+A", "Select all safe")],
+            "SAFE parsial harus menawarkan Select all safe",
         );
 
-        // Ctrl+A pertama: semua AMAN terlihat menjadi utuh; Cek Satu, Jangan, dan kategori lain tidak tersentuh.
+        // Ctrl+A pertama: semua SAFE terlihat menjadi utuh; Cek Satu, Jangan, dan kategori lain tidak tersentuh.
         app.on_key(ctrl('a'));
         assert!(row_by_needle(&app, "Aman Satu").starts_with("[x]"));
         assert!(row_by_needle(&app, "Aman Dua").starts_with("[x]"));
@@ -8222,11 +8249,11 @@ mod tests {
         assert_footer_pairs(
             &b1,
             footer_rect(&b1, &a1),
-            &[("Ctrl+A", "Batal pilih aman")],
-            "semua AMAN utuh harus menawarkan Batal pilih aman",
+            &[("Ctrl+A", "Unselect safe")],
+            "semua SAFE utuh harus menawarkan Unselect safe",
         );
 
-        // Ctrl+A kedua: semua AMAN terlihat dibatalkan; Cek Satu & kategori lain tetap utuh.
+        // Ctrl+A kedua: semua SAFE terlihat dibatalkan; Cek Satu & kategori lain tetap utuh.
         app.on_key(ctrl('a'));
         assert!(row_by_needle(&app, "Aman Satu").starts_with("[ ]"));
         assert!(row_by_needle(&app, "Aman Dua").starts_with("[ ]"));
@@ -8247,7 +8274,7 @@ mod tests {
             &home_m,
             make_rule(
                 "uji-md",
-                "Paket",
+                "Packages",
                 "Cache MouseDeep",
                 "Library/Caches/MouseDeep",
                 Level::Aman,
@@ -8303,7 +8330,13 @@ mod tests {
         fs::write(root.join("rilis.jks"), "ISI-KEYSTORE").unwrap();
         let item = scan::scan_rule(
             &home,
-            make_rule("uji-lihat", "Paket", "Cache Lihat", "Library/Caches/Lihat", Level::Aman),
+            make_rule(
+                "uji-lihat",
+                "Packages",
+                "Cache Lihat",
+                "Library/Caches/Lihat",
+                Level::Aman,
+            ),
         )
         .unwrap();
         let mut app = tree_base_app(home.clone(), vec![item]);
@@ -8338,13 +8371,13 @@ mod tests {
     fn preview_opens_from_file_row_scrolls_and_closes_with_esc() {
         let (mut app, _) = preview_app("preview-open");
         move_to_row(&mut app, "catatan.txt", 120, 40);
-        assert!(screen(&app).contains("Enter  Lihat"));
+        assert!(screen(&app).contains("Enter  View"));
         let selected_before = app.chosen().len();
         open_preview(&mut app, "catatan.txt");
         let shown = screen(&app);
         assert!(shown.contains("ISI-RAHASIA-LAYAR"), "{shown}");
         assert!(shown.contains("~/Library/Caches/Lihat/catatan.txt"), "{shown}");
-        assert!(shown.contains("Esc  Tutup"));
+        assert!(shown.contains("Esc  Close"));
         app.on_key(press(KeyCode::Tab));
         for key in [
             KeyCode::Down,
@@ -8367,15 +8400,12 @@ mod tests {
         let (mut app, _) = preview_app("preview-info");
         open_preview(&mut app, "data.bin");
         let shown = screen(&app);
-        assert!(shown.contains("File biner") && !shown.contains("xxxx"), "{shown}");
-        assert!(shown.contains("8.0 KB") && shown.contains("Diubah"), "{shown}");
+        assert!(shown.contains("Binary file") && !shown.contains("xxxx"), "{shown}");
+        assert!(shown.contains("8.0 KB") && shown.contains("Modified"), "{shown}");
         app.on_key(press(KeyCode::Esc));
         open_preview(&mut app, "rilis.jks");
         let shown = screen(&app);
-        assert!(
-            shown.contains("disembunyikan") && !shown.contains("ISI-KEYSTORE"),
-            "{shown}"
-        );
+        assert!(shown.contains("hidden") && !shown.contains("ISI-KEYSTORE"), "{shown}");
     }
 
     #[cfg(unix)]
@@ -8447,9 +8477,9 @@ mod tests {
         }
         assert!(!matches!(app.mode, Mode::Confirm { .. }));
         let shown = screen(&app);
-        assert!(shown.contains("dibatalkan"), "{shown}");
+        assert!(shown.contains("cancelled"), "{shown}");
         app.on_key(press(KeyCode::Char('y')));
-        assert!(!screen(&app).contains("akan dipindah"));
+        assert!(!screen(&app).contains("would move"));
     }
 
     #[test]
@@ -8480,7 +8510,7 @@ mod tests {
         }
         let item = scan::scan_rule(
             &home,
-            make_rule("h", "Paket", "Hasil", "Library/Caches/Hasil", Level::Aman),
+            make_rule("h", "Packages", "Hasil", "Library/Caches/Hasil", Level::Aman),
         )
         .unwrap();
         let plan = clean::plan(&home, std::slice::from_ref(&item), std::slice::from_ref(&item));
@@ -8505,40 +8535,40 @@ mod tests {
     #[test]
     fn result_dialog_titles_tell_the_truth() {
         let (view, text) = shown_report("res-ok", false, false, &[]);
-        assert_eq!(view.title, "Berhasil dipindah ke Trash");
+        assert_eq!(view.title, "Moved to Trash");
         assert!(
-            text.contains("Berhasil dipindah ke Trash") && text.contains("2 item, 8.0 KB"),
+            text.contains("Moved to Trash") && text.contains("2 items, 8.0 KB"),
             "{text}"
         );
-        assert!(text.contains("setelah Trash dikosongkan"), "{text}");
+        assert!(text.contains("after Trash is emptied"), "{text}");
 
         let (view, text) = shown_report("res-skip", true, false, &[]);
-        assert_eq!(view.title, "Sebagian dipindah ke Trash");
-        assert!(text.contains("2 item, 8.0 KB") && text.contains("keystore"), "{text}");
+        assert_eq!(view.title, "Partly moved to Trash");
+        assert!(text.contains("2 items, 8.0 KB") && text.contains("keystore"), "{text}");
         assert!(
-            text.contains("~/Library/Caches/Hasil/k") && !text.contains("Berhasil"),
+            text.contains("~/Library/Caches/Hasil/k") && !text.contains("Moved to Trash"),
             "{text}"
         );
 
         let (view, text) = shown_report("res-part", false, false, &["b.bin"]);
-        assert_eq!(view.title, "Sebagian dipindah ke Trash");
+        assert_eq!(view.title, "Partly moved to Trash");
         assert!(
             text.contains("1 item, 4.0 KB") && text.contains("gagal disengaja") && text.contains("b.bin"),
             "{text}"
         );
 
         let (view, text) = shown_report("res-none", false, false, &["a.bin", "b.bin"]);
-        assert_eq!(view.title, "Tidak ada yang dipindah");
+        assert_eq!(view.title, "Nothing was moved");
         assert!(text.contains("gagal disengaja"), "{text}");
-        assert!(!text.contains("Berhasil") && !text.contains("dikosongkan"), "{text}");
+        assert!(!text.contains("Moved to Trash") && !text.contains("emptied"), "{text}");
 
         let (view, text) = shown_report("res-dry", true, true, &[]);
-        assert_eq!(view.title, "Simulasi (dry-run)");
+        assert_eq!(view.title, "Simulation (dry-run)");
         assert!(
-            text.contains("Tidak ada yang dipindah") && text.contains("2 item akan dipindah ke Trash (8.0 KB)"),
+            text.contains("Nothing was moved") && text.contains("2 items would move to Trash (8.0 KB)"),
             "{text}"
         );
-        assert!(text.contains("keystore") && !text.contains("Berhasil"), "{text}");
+        assert!(text.contains("keystore") && !text.contains("Moved to Trash"), "{text}");
     }
 
     /// Batas dialog yang judulnya `title`.
@@ -8566,7 +8596,7 @@ mod tests {
     fn small_dialogs_fit_their_content_and_are_centered() {
         let (mut app, outcome) = outcome_for("size-small", false, false, &[]);
         app.mode = Mode::Report(ReportView::from_outcome(&outcome));
-        let r = dialog_rect_on_screen(&app, "Berhasil", 120, 40);
+        let r = dialog_rect_on_screen(&app, "Moved to Trash", 120, 40);
         assert!(r.width <= 70 && r.height <= 10, "{r:?}");
         assert!(
             r.x.abs_diff(120 - r.right()) <= 1 && r.y.abs_diff(40 - r.bottom()) <= 1,
@@ -8577,11 +8607,11 @@ mod tests {
         app.selected.insert("h".into());
         app.on_key(ctrl('c'));
         wait_confirm(&mut app);
-        let r = dialog_rect_on_screen(&app, " konfirmasi ", 120, 40);
+        let r = dialog_rect_on_screen(&app, " confirm ", 120, 40);
         assert!(r.width <= 70 && r.height <= 14, "{r:?}");
         let text = screen(&app);
         assert!(
-            text.contains("a.bin") && text.contains("b.bin") && text.contains("batal"),
+            text.contains("a.bin") && text.contains("b.bin") && text.contains("cancel"),
             "{text}"
         );
     }
@@ -8590,12 +8620,12 @@ mod tests {
     fn long_result_dialog_is_capped_and_scrolls() {
         let (mut app, _) = preview_app("size-long");
         let lines: Vec<String> = (0..100).map(|i| format!("baris-{i:03}")).collect();
-        app.mode = Mode::Report(ReportView::new("Sebagian dipindah ke Trash", lines));
-        let r = dialog_rect_on_screen(&app, "Sebagian", 120, 40);
+        app.mode = Mode::Report(ReportView::new("Partly moved to Trash", lines));
+        let r = dialog_rect_on_screen(&app, "Partly", 120, 40);
         assert!(r.height <= 32 && r.width <= 96, "{r:?}");
         let text = screen(&app);
         assert!(
-            text.contains("baris-000") && !text.contains("baris-099") && text.contains("tutup"),
+            text.contains("baris-000") && !text.contains("baris-099") && text.contains("close"),
             "{text}"
         );
         app.on_key(press(KeyCode::Down));
@@ -8606,7 +8636,7 @@ mod tests {
         }
         let text = screen(&app);
         assert!(
-            text.contains("baris-099") && text.contains("tutup") && text.contains("Sebagian"),
+            text.contains("baris-099") && text.contains("close") && text.contains("Partly"),
             "{text}"
         );
         app.on_key(press(KeyCode::PageUp));
@@ -8625,11 +8655,11 @@ mod tests {
     fn dialogs_use_the_width_of_a_narrow_terminal() {
         let (mut app, _) = preview_app("size-narrow");
         let long = format!("~/{}", "folder-panjang/".repeat(12));
-        app.mode = Mode::Report(ReportView::new("Tidak ada yang dipindah", vec![long]));
-        let r = dialog_rect_on_screen(&app, "Tidak ada", 50, 18);
+        app.mode = Mode::Report(ReportView::new("Nothing was moved", vec![long]));
+        let r = dialog_rect_on_screen(&app, "Nothing", 50, 18);
         assert!(r.width >= 48 && r.right() <= 50 && r.bottom() <= 18, "{r:?}");
         let (buf, _) = render_frame_sized(&app, 50, 18);
-        assert!(rect_text(&buf, buf.area).contains("tombol apa saja"));
+        assert!(rect_text(&buf, buf.area).contains("any key"));
     }
 
     fn mouse(kind: MouseEventKind, column: u16, row: u16) -> MouseEvent {
@@ -8653,7 +8683,13 @@ mod tests {
         std::os::unix::fs::symlink(root.join("catatan.txt"), root.join("tautan")).unwrap();
         let item = scan::scan_rule(
             &home,
-            make_rule("uji-lihat", "Paket", "Cache Lihat", "Library/Caches/Lihat", Level::Aman),
+            make_rule(
+                "uji-lihat",
+                "Packages",
+                "Cache Lihat",
+                "Library/Caches/Lihat",
+                Level::Aman,
+            ),
         )
         .unwrap();
         let mut app = tree_base_app(home.clone(), vec![item]);
@@ -8681,10 +8717,10 @@ mod tests {
             "daftar tetap terlihat:\n{shown}"
         );
         assert!(
-            column_of(&shown, " pratinjau ") > column_of(&shown, " temuan "),
+            column_of(&shown, " preview ") > column_of(&shown, " findings "),
             "{shown}"
         );
-        for (needle, expected) in [("data.bin", "File biner"), ("rilis.jks", "disembunyikan")] {
+        for (needle, expected) in [("data.bin", "Binary file"), ("rilis.jks", "hidden")] {
             move_to_row(&mut app, needle, 120, 40);
             wait_preview(&mut app);
             let shown = screen(&app);
@@ -8698,25 +8734,22 @@ mod tests {
             move_to_row(&mut app, needle, 120, 40);
             wait_preview(&mut app);
             let shown = screen(&app);
-            assert!(shown.contains("Sorot sebuah file"), "{needle}:\n{shown}");
+            assert!(shown.contains("Highlight a file"), "{needle}:\n{shown}");
             assert!(!shown.contains("ISI-RAHASIA-LAYAR"), "symlink tidak diikuti:\n{shown}");
         }
         app.on_key(press(KeyCode::Esc));
-        assert!(!screen(&app).contains(" pratinjau "));
+        assert!(!screen(&app).contains(" preview "));
     }
 
     #[test]
     fn tab_moves_focus_to_the_preview_pane_to_scroll_it() {
         let (mut app, _) = pane_app("pane-focus");
         open_preview(&mut app, "urut.txt");
-        assert!(screen(&app).contains("Ke pratinjau"));
+        assert!(screen(&app).contains("To preview"));
         let cursor = app.cursor;
         app.on_key(press(KeyCode::Tab));
         let shown = screen(&app);
-        assert!(
-            shown.contains("Ke daftar") && shown.contains("Tutup pratinjau"),
-            "{shown}"
-        );
+        assert!(shown.contains("To list") && shown.contains("Close preview"), "{shown}");
         app.on_key(press(KeyCode::Down));
         app.on_key(press(KeyCode::Char(' ')));
         app.on_key(press(KeyCode::Char('y')));
@@ -8742,7 +8775,7 @@ mod tests {
             mouse(MouseEventKind::Down(MouseButton::Left), areas.list.x + 20, areas.list.y),
             &areas,
         );
-        assert!(screen(&app).contains("Ke pratinjau"));
+        assert!(screen(&app).contains("To preview"));
     }
 
     #[test]
@@ -8781,10 +8814,7 @@ mod tests {
         app.on_key(press(KeyCode::Down));
         let (buf, _) = render_frame_sized(&app, 70, 24);
         let text = rect_text(&buf, buf.area);
-        assert!(
-            !text.contains("nomor-000") && text.contains("Tutup pratinjau"),
-            "{text}"
-        );
+        assert!(!text.contains("nomor-000") && text.contains("Close preview"), "{text}");
         app.on_key(press(KeyCode::Esc));
         let (buf, areas) = render_frame_sized(&app, 70, 24);
         assert!(areas.preview.is_none() && rect_text(&buf, buf.area).contains("urut.txt"));
@@ -8810,7 +8840,7 @@ mod tests {
         move_to_row(&mut app, "Cache Lihat", 120, 40);
         let shown = screen(&app);
         assert!(
-            shown.contains(" pratinjau ") && shown.contains("Sorot sebuah file"),
+            shown.contains(" preview ") && shown.contains("Highlight a file"),
             "{shown}"
         );
         assert!(shown.contains("Catatan Cache Lihat"), "info folder:\n{shown}");
@@ -8818,12 +8848,9 @@ mod tests {
         wait_preview(&mut app);
         assert!(screen(&app).contains("ISI-RAHASIA-LAYAR"));
         app.on_key(press(KeyCode::Esc));
-        assert!(!screen(&app).contains(" pratinjau "));
+        assert!(!screen(&app).contains(" preview "));
         move_to_row(&mut app, "data.bin", 120, 40);
-        assert!(
-            !screen(&app).contains(" pratinjau "),
-            "sesudah Esc tidak muncul sendiri"
-        );
+        assert!(!screen(&app).contains(" preview "), "sesudah Esc tidak muncul sendiri");
         open_preview(&mut app, "catatan.txt");
         assert!(screen(&app).contains("ISI-RAHASIA-LAYAR"));
     }
@@ -8850,28 +8877,28 @@ mod tests {
             let shown = sized(&app, width, 40);
             assert!(shown.contains("nomor-000") && shown.contains("jawab-lama"), "{shown}");
             let (list, pane, chat) = (
-                column_of(&shown, " temuan "),
-                column_of(&shown, " pratinjau "),
-                column_of(&shown, " chat Claude"),
+                column_of(&shown, " findings "),
+                column_of(&shown, " preview "),
+                column_of(&shown, " Claude chat"),
             );
             assert!(list < pane && pane < chat, "{width}: {shown}");
         }
         assert!(app.chat_focused());
         app.on_key(press(KeyCode::Tab));
         assert!(!app.chat_focused() && !app.pane_focused());
-        assert!(sized(&app, 160, 40).contains("Ke pratinjau"));
+        assert!(sized(&app, 160, 40).contains("To preview"));
         let cursor = app.cursor;
         app.on_key(press(KeyCode::Tab));
         assert!(app.pane_focused());
         app.on_key(press(KeyCode::Down));
         let shown = sized(&app, 160, 40);
-        assert!(shown.contains("Ke chat") && !shown.contains("nomor-000"), "{shown}");
+        assert!(shown.contains("To chat") && !shown.contains("nomor-000"), "{shown}");
         assert_eq!(app.cursor, cursor);
         app.on_key(press(KeyCode::Tab));
         assert!(app.chat_focused() && !app.pane_focused());
         app.on_key(press(KeyCode::Esc));
         let shown = sized(&app, 160, 40);
-        assert!(!app.chat_open && shown.contains(" pratinjau "), "{shown}");
+        assert!(!app.chat_open && shown.contains(" preview "), "{shown}");
         assert_eq!(app.chat.len(), 1);
     }
 
@@ -8881,8 +8908,8 @@ mod tests {
         let shown = sized(&app, 110, 40);
         assert!(shown.contains("nomor-000") && shown.contains("jawab-lama"), "{shown}");
         let row = |needle: &str| shown.lines().position(|l| l.contains(needle)).unwrap();
-        assert!(row(" pratinjau ") < row(" chat Claude"), "{shown}");
-        assert_eq!(column_of(&shown, " pratinjau "), column_of(&shown, " chat Claude"));
+        assert!(row(" preview ") < row(" Claude chat"), "{shown}");
+        assert_eq!(column_of(&shown, " preview "), column_of(&shown, " Claude chat"));
     }
 
     fn long_name_app(name: &str) -> (App, String) {
@@ -8891,7 +8918,7 @@ mod tests {
         write_bytes(&home.join("Library/Caches/Lebar").join(&long), 4096);
         let item = scan::scan_rule(
             &home,
-            make_rule("lebar", "Paket", "Cache Lebar", "Library/Caches/Lebar", Level::Aman),
+            make_rule("lebar", "Packages", "Cache Lebar", "Library/Caches/Lebar", Level::Aman),
         )
         .unwrap();
         let mut app = tree_base_app(home, vec![item]);
@@ -9001,10 +9028,10 @@ mod tests {
             assert_eq!(app.chat_input, "halo", "teks tidak hilang");
             let shown = sized(&app, 160, 40);
             assert!(
-                shown.contains("Belum login") && shown.contains("terminal lain"),
+                shown.contains("Not logged in") && shown.contains("another terminal"),
                 "{shown}"
             );
-            assert!(!shown.contains("Keluar dari Sapu"), "{shown}");
+            assert!(!shown.contains("Quit Sapu"), "{shown}");
             // Selama dicek ulang di latar belakang, tetap diblokir.
             assert!(app.checking.is_some(), "Enter memicu cek ulang");
             app.on_key(press(KeyCode::Enter));
@@ -9018,7 +9045,7 @@ mod tests {
         assert!(app.pending.is_none(), "Enter pertama hanya mengecek ulang");
         wait_status(&mut app);
         assert_eq!(app.status, ai::Status::Ready);
-        assert!(!sized(&app, 160, 40).contains("Belum login"));
+        assert!(!sized(&app, 160, 40).contains("Not logged in"));
         app.on_key(press(KeyCode::Enter));
         assert!(app.pending.is_some() && app.chat_input.is_empty());
     }
@@ -9035,7 +9062,7 @@ mod tests {
         assert_eq!(app.chat_input, "halo");
         let shown = sized(&app, 160, 40);
         assert!(
-            shown.contains("belum terpasang") && shown.contains("terminal lain"),
+            shown.contains("not installed") && shown.contains("another terminal"),
             "{shown}"
         );
         wait_status(&mut app);

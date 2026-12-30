@@ -1,7 +1,7 @@
-# Salin ke ~/.config/sapujagat/config.toml, atau jalankan: sapujagat --init
-# Semua bagian boleh dihapus, nilainya kembali ke bawaan.
+# Copy to ~/.config/sapujagat/config.toml, or run: sapujagat --init
+# Any section or field may be omitted; defaults will be used.
 
-# true = hanya simulasi. Bisa diganti saat aplikasi jalan dengan tombol d.
+# true = simulation only. Can be toggled while running with Ctrl+D.
 dry_run = true
 
 [theme]
@@ -9,9 +9,9 @@ preset = "catppuccin-mocha" # catppuccin-mocha, gruvbox, terminal
 # accent = "#a6e3a1"
 
 [keys]
-# Tulisan di layar. Ganti ke "Cmd" hanya kalau terminalmu meneruskan tombol Cmd ke aplikasi.
+# Label shown on screen. Change to "Cmd" only if your terminal forwards Cmd to the app.
 modifier = "Ctrl"
-# Huruf quit, select_safe, clean, dry_run, dan rescan dipakai bersama Ctrl/Cmd.
+# quit, select_safe, clean, dry_run, and rescan are used together with Ctrl/Cmd.
 quit = "q"
 up = "k"
 down = "j"
@@ -25,16 +25,16 @@ ask = "?"
 [ai]
 enabled = true
 command = "claude"
-# Model AI (mis. "sonnet", "haiku"); kosong ("") = pakai default Claude.
+# AI model (e.g. "sonnet", "haiku"); empty ("") uses Claude's default.
 model = "sonnet"
-# true = ikut mengirim daftar isi terbesar folder (nama, ukuran, tanggal) saat bertanya ke AI.
+# true = also include the folder's largest entries (name, size, date) when asking AI.
 share_listing = true
 
 [rules]
-disable = [] # contoh: ["yarn", "pip"]
+disable = [] # example: ["yarn", "pip"]
 
-# Folder tambahan milikmu. Selalu berlevel CEK DULU.
+# Your own extra folders. Always assigned the REVIEW level.
 # [[rules.custom]]
-# name = "Build proyek lama"
-# path = "~/Projects/proyek-lama/build"
-# note = "Hasil build."
+# name = "Old project build"
+# path = "~/Projects/old-project/build"
+# note = "Build outputs."

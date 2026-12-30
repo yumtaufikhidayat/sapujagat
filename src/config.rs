@@ -125,7 +125,7 @@ impl Config {
         all.extend(self.rules.custom.iter().map(|c| Rule {
             // Awalan supaya tidak pernah bentrok dengan id bawaan.
             id: format!("custom:{}:{}", c.name, c.path),
-            category: "Kustom".into(),
+            category: "Custom".into(),
             name: c.name.clone(),
             path: c.path.trim_start_matches("~/").into(),
             // Aturan buatan sendiri tidak pernah otomatis dianggap aman.
@@ -220,8 +220,7 @@ mod tests {
             );
         }
         assert!(
-            (ai_section.contains("kosong") || ai_section.contains("\"\""))
-                && (ai_section.contains("bawaan") || ai_section.contains("default")),
+            (ai_section.contains("empty") || ai_section.contains("\"\"")) && ai_section.contains("default"),
             "bagian [ai] di config.example.toml harus menjelaskan nilai kosong = default Claude:\n{ai_section}"
         );
 
