@@ -6,6 +6,8 @@
 
 A terminal-based disk cleaner for macOS and Linux (Debian, Red Hat, and their derivatives) that explains what each item is before moving anything to Trash. Built for developer caches and build artifacts including Gradle, Android Studio, Android emulators, Xcode, Kotlin/Native, Homebrew, CocoaPods, npm, Yarn, and pip.
 
+> **macOS: Apple Silicon only. Intel Macs are not supported.**
+
 ![Sapu Jagat in dry-run mode: categories on the left, findings sorted by size with the Gradle daemon logs opened as a tree and one file highlighted, that file's text in the preview pane on the right, the details panel below, and key hints at the bottom](screenshot.png)
 
 *Dry-run mode in a wide terminal: `categories`, `findings` with a folder opened down to single files and nothing selected yet, `preview` showing the highlighted file, and `details` below.*
@@ -13,7 +15,7 @@ A terminal-based disk cleaner for macOS and Linux (Debian, Red Hat, and their de
 ## Installation
 
 1. Install OS prerequisites (`procps` / `procps-ng` provides `pgrep` for busy-app detection):
-   - **macOS:** `xcode-select --install`
+   - **macOS (Apple Silicon only):** `xcode-select --install`
    - **Debian, Ubuntu, Linux Mint:** `sudo apt update && sudo apt install -y build-essential curl git procps`
    - **Fedora, RHEL, Rocky, AlmaLinux:** `sudo dnf install -y gcc curl git procps-ng`
 2. Install Rust, then restart your terminal:
@@ -135,9 +137,10 @@ Input editing, isolation flags, and the exact data rules are in [docs/SAFETY.md]
 
 ## Platform status
 
-- **macOS (Apple Silicon):** tested with automated tests, dummy-data runs, and a real move to Trash.
-- **Linux (Debian, Red Hat, and derivatives):** supported in code, including display-only `MANUAL` entries for APT and DNF caches (do not run with `sudo`), but **not** tested yet.
-- **CI:** configured in [.github/workflows/ci.yml](.github/workflows/ci.yml), but has **not** run yet.
+- **macOS (Apple Silicon):** tested with automated tests, dummy-data runs, and a real move to Trash. Intel Macs are not supported.
+- **Linux (Debian, Red Hat, and derivatives):** supported, including display-only `MANUAL` entries for APT and DNF caches (do not run with `sudo`). The interactive UI has **not** been tried on Linux yet.
+- **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) passed on macOS, Ubuntu, Debian, and Fedora at commit `a05a36f`.
+- **Release binaries (v0.1.0):** Apple Silicon and Linux (glibc 2.34 or newer). For the Linux binaries, `--version` and `--help` were tested in Debian 12 and Rocky Linux 9.9 containers. The test suite was not run on the x86_64 binary in its emulated build.
 
 ## Updating and uninstalling
 
