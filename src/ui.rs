@@ -132,7 +132,7 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
         }
     } else if pane_side || wide_chat {
         let [left, side] = Layout::horizontal([Constraint::Min(0), Constraint::Percentage(38)]).areas(body);
-        (left, Some(side).filter(|_| pane_side), Some(side).filter(|_| wide_chat))
+        (left, pane_side.then_some(side), wide_chat.then_some(side))
     } else {
         (body, None, None)
     };
