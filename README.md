@@ -137,9 +137,10 @@ Input editing, isolation flags, and the exact data rules are in [docs/SAFETY.md]
 
 ## Platform status
 
-- **macOS (Apple Silicon):** tested with automated tests, dummy-data runs, and a real move to Trash.
-- **Linux (Debian, Red Hat, and derivatives):** supported in code, including display-only `MANUAL` entries for APT and DNF caches (do not run with `sudo`), but **not** tested yet.
-- **CI:** configured in [.github/workflows/ci.yml](.github/workflows/ci.yml), but has **not** run yet.
+- **macOS (Apple Silicon):** tested with automated tests, dummy-data runs, and a real move to Trash. Intel Macs are not supported.
+- **Linux (Debian, Red Hat, and derivatives):** supported, including display-only `MANUAL` entries for APT and DNF caches (do not run with `sudo`). The interactive UI has **not** been tried on Linux yet.
+- **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) passed on macOS, Ubuntu, Debian, and Fedora at commit `a05a36f`.
+- **Release binaries (v0.1.0):** Apple Silicon and Linux (glibc 2.34 or newer). For the Linux binaries, `--version` and `--help` were tested in Debian 12 and Rocky Linux 9.9 containers. The test suite was not run on the x86_64 binary in its emulated build.
 
 ## Updating and uninstalling
 
