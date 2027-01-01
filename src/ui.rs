@@ -205,30 +205,9 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
     let lower = if pane_below { main.height / 2 } else { detail_height };
     let [list, detail] = Layout::vertical([Constraint::Min(5), Constraint::Length(lower)]).areas(main);
 
-    let total: u64 = app.items.iter().map(|i| i.bytes).sum();
-    let chosen: u64 = app.selected_bytes();
-    let mut head = vec![
-        Span::from(" Sapu Jagat ").fg(p.accent).bold(),
-        Span::from(format!(" found {}  selected {} ", human(total), human(chosen))).fg(p.text),
-    ];
-    head.push(if app.dry_run {
-        Span::from(" DRY-RUN ").fg(Color::Black).bg(p.safe)
-    } else {
-        Span::from(" LIVE RUN ").fg(Color::Black).bg(p.never)
-    });
-    if app.scanning.is_some() {
-        head.push(Span::from("  scanning...").fg(p.muted));
-    }
-    if app.cfg.ai.enabled {
-        let color = match app.status {
-            ai::Status::Ready => p.safe,
-            ai::Status::NotLoggedIn | ai::Status::Missing => p.never,
-            ai::Status::Checking | ai::Status::Unknown => p.muted,
-        };
-        head.push(Span::from(format!("  {}", app.status.label())).fg(color));
-    }
+    let head = header_line(app, usize::from(header.width), &p);
     let disk = disk_line(app, usize::from(header.width), &p);
-    f.render_widget(Paragraph::new(vec![Line::from(head), disk]), header);
+    f.render_widget(Paragraph::new(vec![head, disk]), header);
 
     let categories: Vec<ListItem> = app
         .categories()
@@ -648,6 +627,59 @@ fn chunk(text: &str, width: usize) -> Vec<String> {
     }
     out.push(line);
     out
+}
+
+fn header_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
+    let total: u64 = app.items.iter().map(|i| i.bytes).sum();
+    let chosen: u64 = app.selected_bytes();
+    let total_s = human(total);
+    let chosen_s = human(chosen);
+
+    let build = |compact: bool| -> Line<'static> {
+        let sep = if compact { " " } else { "  " };
+        let mut head = vec![
+            Span::from(" Sapu Jagat").fg(p.accent).bold(),
+            Span::from(concat!(" v", env!("CARGO_PKG_VERSION"), " ")).fg(p.muted),
+            Span::from(if compact {
+                format!("found {total_s} selected {chosen_s} ")
+            } else {
+                format!(" found {total_s}  selected {chosen_s} ")
+            })
+            .fg(p.text),
+        ];
+        head.push(if app.dry_run {
+            Span::from(" DRY-RUN ").fg(Color::Black).bg(p.safe)
+        } else {
+            Span::from(" LIVE RUN ").fg(Color::Black).bg(p.never)
+        });
+        if app.scanning.is_some() {
+            head.push(Span::from(format!("{sep}scanning...")).fg(p.muted));
+        }
+        if app.cfg.ai.enabled {
+            let color = match app.status {
+                ai::Status::Ready => p.safe,
+                ai::Status::NotLoggedIn | ai::Status::Missing => p.never,
+                ai::Status::Checking | ai::Status::Unknown => p.muted,
+            };
+            let label = app.status.label();
+            let status = if compact {
+                label
+                    .strip_prefix("Claude: ")
+                    .map_or_else(|| label.to_string(), |rest| format!("AI: {rest}"))
+            } else {
+                label.to_string()
+            };
+            head.push(Span::from(format!("{sep}{status}")).fg(color));
+        }
+        Line::from(head)
+    };
+
+    let full = build(false);
+    if full.width() <= width {
+        full
+    } else {
+        build(true)
+    }
 }
 
 fn disk_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
