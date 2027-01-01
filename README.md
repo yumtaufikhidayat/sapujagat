@@ -8,9 +8,9 @@ A terminal-based disk cleaner for macOS and Linux (Debian, Red Hat, and their de
 
 > **macOS: Apple Silicon only. Intel Macs are not supported.**
 
-![Sapu Jagat in dry-run mode: categories on the left, findings sorted by size with the Gradle daemon logs opened as a tree and one file highlighted, that file's text in the preview pane on the right, the details panel below, and key hints at the bottom](screenshot.png)
+![Sapu Jagat v0.1.1 in dry-run mode: categories on the left, findings sorted by size with DerivedData opened and one folder highlighted, the preview pane beside it, the details panel below, and the Claude chat panel on the right](screenshot.png)
 
-*Dry-run mode in a wide terminal: `categories`, `findings` with a folder opened down to single files and nothing selected yet, `preview` showing the highlighted file, and `details` below.*
+*Dry-run mode in a wide terminal, with the app version next to its name: `categories`, `findings` with `DerivedData` opened, `preview`, `details` below, and the Claude chat open on the right with nothing sent yet.*
 
 ## Installation
 
