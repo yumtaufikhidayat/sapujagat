@@ -9075,4 +9075,168 @@ mod tests {
             assert!(app.pending.is_some(), "{status:?} tidak diblokir");
         }
     }
+
+    fn cargo_package_version() -> String {
+        use serde::Deserialize;
+
+        #[derive(Deserialize)]
+        struct Manifest {
+            package: Package,
+        }
+        #[derive(Deserialize)]
+        struct Package {
+            version: String,
+        }
+
+        let manifest: Manifest =
+            toml::from_str(include_str!("../Cargo.toml")).expect("Cargo.toml must have a valid [package] version");
+        manifest.package.version
+    }
+
+    fn header_version_app(name: &str) -> App {
+        let home = fake_home(name);
+        let mut cfg = Config::default();
+        cfg.ai.enabled = false;
+        cfg.rules.disable = crate::rules::builtin().into_iter().map(|r| r.id).collect();
+        let mut app = App::new(cfg, home);
+        while app.scanning.is_some() {
+            app.tick();
+            thread::sleep(Duration::from_millis(5));
+        }
+        app
+    }
+
+    #[test]
+    fn header_starts_with_name_and_cargo_package_version() {
+        let version = cargo_package_version();
+        assert_eq!(version, env!("CARGO_PKG_VERSION"));
+
+        let app = header_version_app("header-version");
+        let header = header_line_text(&app);
+        let expected = format!(" Sapu Jagat v{version} ");
+        assert!(
+            header.starts_with(&expected),
+            "header row must start with {expected:?}, got: {header:?}"
+        );
+    }
+
+    #[test]
+    fn header_version_is_not_hardcoded_in_non_test_source() {
+        let version = cargo_package_version();
+        assert_eq!(version, env!("CARGO_PKG_VERSION"));
+
+        for (path, content) in [
+            ("src/ui.rs", include_str!("ui.rs")),
+            ("src/app.rs", include_str!("app.rs")),
+            ("src/main.rs", include_str!("main.rs")),
+        ] {
+            let non_test = content.split_once("mod tests {").map_or(content, |(head, _)| head);
+            assert!(
+                !non_test.contains(&version),
+                "{path} must not contain hardcoded version {version:?} outside tests"
+            );
+        }
+
+        let app = header_version_app("header-version-source");
+        let header = header_line_text(&app);
+        let expected = format!(" Sapu Jagat v{version} ");
+        assert!(
+            header.starts_with(&expected),
+            "header row must render version from Cargo.toml ({expected:?}), got: {header:?}"
+        );
+    }
+
+    #[test]
+    fn header_shows_version_and_live_run_across_widths() {
+        let version = cargo_package_version();
+        assert_eq!(version, env!("CARGO_PKG_VERSION"));
+
+        let mut app = header_version_app("header-version-widths");
+        app.dry_run = false;
+        app.cfg.ai.enabled = true;
+        app.status = ai::Status::Unknown;
+
+        let expected_title = format!(" Sapu Jagat v{version} ");
+        for width in [80u16, 100, 140] {
+            let (buf, _) = render_frame_sized(&app, width, 30);
+            let header = row_text(
+                &buf,
+                ratatui::layout::Rect {
+                    x: 0,
+                    y: 0,
+                    width: buf.area.width,
+                    height: 1,
+                },
+                0,
+            );
+            assert!(
+                header.contains(&expected_title),
+                "width={width}: header must contain {expected_title:?}, got: {header:?}"
+            );
+            assert!(
+                header.contains("LIVE RUN"),
+                "width={width}: header must fully display 'LIVE RUN', got: {header:?}"
+            );
+            if width >= 100 {
+                assert!(
+                    header.contains("Claude: status unknown"),
+                    "width={width}: header must display 'Claude: status unknown', got: {header:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn header_compacts_on_80_cols_and_keeps_full_label_when_wide() {
+        let mut app = header_version_app("header-compact-80");
+        let gib = 1024u64 * 1024 * 1024;
+        let home = app.home.clone();
+        app.items = vec![
+            make_item(&home, "big-1", "Packages", "Big Cache 1", 15 * gib),
+            make_item(&home, "big-2", "System", "Big Cache 2", (88 * gib) / 10),
+        ];
+        app.selected.clear();
+        for item in &app.items {
+            app.selected.insert(item.rule.id.clone());
+        }
+        app.dry_run = false;
+        app.cfg.ai.enabled = true;
+        app.status = ai::Status::Missing;
+
+        let render_header = |width: u16| {
+            let (buf, _) = render_frame_sized(&app, width, 30);
+            row_text(
+                &buf,
+                ratatui::layout::Rect {
+                    x: 0,
+                    y: 0,
+                    width: buf.area.width,
+                    height: 1,
+                },
+                0,
+            )
+        };
+
+        let expected_title = format!(" Sapu Jagat v{}", env!("CARGO_PKG_VERSION"));
+        let narrow = render_header(80);
+        for part in [
+            expected_title.as_str(),
+            "found 23.8 GB",
+            "selected 23.8 GB",
+            "LIVE RUN",
+            "AI: not installed",
+            "not installed",
+        ] {
+            assert!(
+                narrow.contains(part),
+                "width=80: header must contain {part:?}, got: {narrow:?}"
+            );
+        }
+
+        let wide = render_header(140);
+        assert!(
+            wide.contains("Claude: not installed"),
+            "width=140: header must contain 'Claude: not installed', got: {wide:?}"
+        );
+    }
 }
