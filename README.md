@@ -56,7 +56,7 @@ sapujagat --help     # Print CLI help (-h)
 
 ## Screen layout
 
-- **Header:** totals, mode (`DRY-RUN` or `LIVE RUN`), Claude status, and disk usage of the volume that holds `HOME`. Sizes are 1024-based, so they can differ from Finder.
+- **Header:** totals, mode (`DRY-RUN` or `LIVE RUN`), Claude status, disk usage of the volume that holds `HOME`, and the number of `SAFE`, `KEEP`, and `REVIEW` findings across all categories. A third line appears when a newer release exists. Sizes are 1024-based, so they can differ from Finder.
 - **`categories`** (left) filters the findings. **`findings`** lists them by size and opens as a tree down to single files. **`details`** explains the highlighted row. A `+` after a size means some entries could not be read.
 - **`preview`** is open from the start and follows the highlighted row. For files it shows text (first 64 KB) or, for binaries, only information; for folders and findings it shows the description. Secrets are hidden and symlinks are not followed. **Every file you highlight is read and shown on screen**, so take care when sharing your screen.
 
@@ -109,7 +109,21 @@ Run `sapujagat --init` to create `~/.config/sapujagat/config.toml` (see [config.
 - `[theme]` — `preset` (`"catppuccin-mocha"`, `"gruvbox"`, or `"terminal"`) and optional `accent` color (for example `"#a6e3a1"`).
 - `[keys]` — `modifier` (`"Ctrl"` or `"Cmd"`) and single-character bindings (`quit`, `up`, `down`, `toggle`, `select_safe`, `clean`, `dry_run`, `rescan`, `ask`).
 - `[ai]` — `enabled` (`true` by default), `command` (`"claude"` by default), `model` (`"sonnet"` by default; e.g. `"haiku"`, or `""` for Claude's default), and `share_listing` (`true` by default; automatically includes the highlighted folder's largest entries with each question; set to `false` to disable).
+- `[update]`: `check` (`true` by default; see [Update notice](#update-notice)).
 - `[rules]` — `disable` (built-in rule IDs to hide, e.g. `["yarn", "pip"]`) and `[[rules.custom]]` (`name`, `path`, optional `note`).
+
+## Update notice
+
+When the terminal UI opens, Sapu Jagat runs your system `curl` once in the background to send a `HEAD` request to `https://github.com/yumtaufikhidayat/sapujagat/releases/latest` (User-Agent `sapujagat`, 5 second limit). No findings, paths, or settings are sent; GitHub sees the request and your IP address, as with any web visit. If a newer version exists, the header shows it with the release link. Nothing is downloaded or installed. Offline, without `curl`, or on any error, nothing is shown.
+
+To turn it off, add this to `~/.config/sapujagat/config.toml`:
+
+```toml
+[update]
+check = false
+```
+
+`--scan`, `--init`, `--version`, and `--help` never make this request.
 
 ## Safety
 

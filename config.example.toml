@@ -30,6 +30,11 @@ model = "sonnet"
 # true = also include the folder's largest entries (name, size, date) when asking AI.
 share_listing = true
 
+[update]
+# true = when the terminal UI opens, ask GitHub whether a newer release exists.
+# Nothing is downloaded or installed. Set to false to make no request at all.
+check = true
+
 [rules]
 disable = [] # example: ["yarn", "pip"]
 

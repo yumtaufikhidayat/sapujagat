@@ -6,7 +6,7 @@ use crate::scan::human;
 use crate::scan::{self, Item};
 use crate::select::{CheckMark, Selection};
 use crate::tree::{self, ConfirmRule, TreeRow, TreeState};
-use crate::{ai, clean, listing, preview};
+use crate::{ai, clean, listing, preview, update};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::layout::Position;
 use std::cell::Cell;
@@ -130,6 +130,8 @@ pub struct App {
     /// Geseran nama di panel temuan, dalam kolom.
     pub hscroll: Cell<usize>,
     pub quit: bool,
+    pub update_available: Option<String>,
+    checking_update: Option<Receiver<Option<String>>>,
     pub status: ai::Status,
     checking: Option<Receiver<ai::Status>>,
     pub chat: Vec<ai::Turn>,
@@ -166,6 +168,8 @@ impl App {
             dry_run,
             mode: Mode::List,
             quit: false,
+            update_available: None,
+            checking_update: None,
             status: ai::Status::Checking,
             checking: None,
             chat: Vec::new(),
@@ -355,6 +359,17 @@ impl App {
         self.reading_disk.is_some()
     }
 
+    pub fn start_update_check(&mut self) {
+        self.start_update_check_with("curl");
+    }
+
+    pub fn start_update_check_with(&mut self, command: &str) {
+        if !self.cfg.update.check {
+            return;
+        }
+        self.checking_update = Some(update::spawn(command, env!("CARGO_PKG_VERSION")));
+    }
+
     fn refresh_disk(&mut self) {
         let (tx, rx) = channel();
         let home = self.home.clone();
@@ -459,6 +474,18 @@ impl App {
                 }
                 Err(TryRecvError::Empty) => {}
                 Err(TryRecvError::Disconnected) => self.reading_disk = None,
+            }
+        }
+        if let Some(rx) = &self.checking_update {
+            match rx.try_recv() {
+                Ok(version) => {
+                    if version.is_some() {
+                        self.update_available = version;
+                    }
+                    self.checking_update = None;
+                }
+                Err(TryRecvError::Empty) => {}
+                Err(TryRecvError::Disconnected) => self.checking_update = None,
             }
         }
         if self.pending.is_none() {
@@ -5598,8 +5625,11 @@ mod tests {
                 disk_line.contains("disk: unavailable") || disk_line.contains("disk: loading..."),
                 "{ctx}: saat app.disk None harus menampilkan 'disk: unavailable' atau 'disk: loading...':\n{disk_line}"
             );
+            let before_counts = disk_line
+                .split_once("SAFE ")
+                .map_or(disk_line.as_str(), |(before, _)| before);
             assert!(
-                !disk_line.chars().any(|c| c.is_ascii_digit()),
+                !before_counts.chars().any(|c| c.is_ascii_digit()),
                 "{ctx}: saat app.disk None tidak boleh mengarang angka:\n{disk_line}"
             );
             assert!(
@@ -9238,5 +9268,124 @@ mod tests {
             wide.contains("Claude: not installed"),
             "width=140: header must contain 'Claude: not installed', got: {wide:?}"
         );
+    }
+
+    #[test]
+    fn app_new_does_not_start_update_check() {
+        let home = fake_home("update-new-no-check");
+        let mut cfg = Config::default();
+        cfg.ai.enabled = false;
+        cfg.update.check = true;
+        cfg.rules.disable = crate::rules::builtin().into_iter().map(|r| r.id).collect();
+        let mut app = App::new(cfg, home);
+        while app.scanning.is_some() {
+            app.tick();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.update_available.is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn start_update_check_with_populates_update_available_via_tick_without_blocking() {
+        use std::time::Instant;
+
+        let mut app = header_version_app("update-app-ok");
+        app.cfg.update.check = true;
+        let script = app.home.join("fake-curl.sh");
+        let body = "#!/bin/sh\n\
+                    sleep 0.15\n\
+                    printf '%s\\n' 'https://github.com/yumtaufikhidayat/sapujagat/releases/tag/v99.0.0'\n";
+        ai::write_test_script(&script, body);
+
+        let start = Instant::now();
+        app.start_update_check_with(&script.display().to_string());
+        assert!(
+            start.elapsed() < Duration::from_millis(120),
+            "start_update_check_with must not block the caller"
+        );
+
+        let tick_start = Instant::now();
+        app.tick();
+        assert!(
+            tick_start.elapsed() < Duration::from_millis(100),
+            "tick must poll update check without blocking"
+        );
+
+        for _ in 0..300 {
+            app.tick();
+            if app.update_available.is_some() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(app.update_available.as_deref(), Some("99.0.0"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn start_update_check_with_does_nothing_when_update_check_disabled() {
+        let mut app = header_version_app("update-app-disabled");
+        app.cfg.update.check = false;
+        let marker = app.home.join("ran");
+        let script = app.home.join("fake-curl.sh");
+        let esc = |s: &str| s.replace('\'', "'\\''");
+        let body = format!(
+            "#!/bin/sh\n\
+             printf '1' > '{marker}'\n\
+             printf '%s\\n' 'https://github.com/yumtaufikhidayat/sapujagat/releases/tag/v99.0.0'\n",
+            marker = esc(&marker.display().to_string()),
+        );
+        ai::write_test_script(&script, &body);
+
+        app.start_update_check_with(&script.display().to_string());
+        for _ in 0..40 {
+            app.tick();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.update_available.is_none());
+        assert!(
+            !marker.exists(),
+            "curl command must not run when [update] check = false"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn start_update_check_with_failures_keep_update_available_none() {
+        let mut app = header_version_app("update-app-fail");
+        app.cfg.update.check = true;
+        let marker = app.home.join("ran");
+        let script = app.home.join("fake-curl-fail.sh");
+        let esc = |s: &str| s.replace('\'', "'\\''");
+        let body = format!(
+            "#!/bin/sh\n\
+             printf '1' > '{marker}'\n\
+             exit 6\n",
+            marker = esc(&marker.display().to_string()),
+        );
+        ai::write_test_script(&script, &body);
+
+        app.start_update_check_with(&script.display().to_string());
+        for _ in 0..200 {
+            app.tick();
+            if marker.exists() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(marker.exists(), "failing curl command should have been invoked");
+        for _ in 0..20 {
+            app.tick();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.update_available.is_none());
+
+        app.start_update_check_with("/nonexistent/sapujagat-no-curl");
+        for _ in 0..20 {
+            app.tick();
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(app.update_available.is_none());
     }
 }
