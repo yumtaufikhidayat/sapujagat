@@ -151,13 +151,14 @@ Input editing, isolation flags, and the exact data rules are in [docs/SAFETY.md]
 
 ## Platform status
 
-- **macOS (Apple Silicon):** tested with automated tests, dummy-data runs, and a real move to Trash. The real move to Trash was done with an earlier build and was not repeated for v0.1.1. Intel Macs are not supported.
+- **macOS (Apple Silicon):** tested with automated tests, dummy-data runs, and a real move to Trash. The real move to Trash was done with an earlier build and was not repeated for v0.1.2. Intel Macs are not supported.
 - **Linux (Debian, Red Hat, and derivatives):** supported, including display-only `MANUAL` entries for APT and DNF caches (do not run with `sudo`). The interactive UI has **not** been tried on Linux yet.
-- **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) passed on macOS, Ubuntu, Debian, and Fedora at commit `118bb88` (v0.1.1).
-- **Release binaries (v0.1.1):** Apple Silicon and Linux (glibc 2.34 or newer).
-  - macOS: `--version` was run on macOS 27.3.
+- **CI:** [.github/workflows/ci.yml](.github/workflows/ci.yml) passed on macOS, Ubuntu, Debian, and Fedora at commit `07aaab5` (v0.1.2).
+- **Release binaries (v0.1.2):** Apple Silicon and Linux (glibc 2.34 or newer).
+  - macOS: `--version` and `--help` were run on macOS 27.3.
   - Linux: `--version` and `--help` were run in Debian 12 and Rocky Linux 9.9 containers, on x86_64 (emulated) and ARM64.
-  - The test suite passed in the ARM64 Linux build container. It was not run on the x86_64 binary in its emulated build.
+  - The test suite passed (168 tests) in the ARM64 Linux build container. The x86_64 Linux release binary was **not** tested with it (emulated build).
+- **Update notice:** covered by automated tests; not yet seen against a real release newer than the running one.
 
 ## Updating and uninstalling
 
