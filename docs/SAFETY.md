@@ -120,6 +120,16 @@ Custom rules are configured via `[[rules.custom]]` in `~/.config/sapujagat/confi
 - In addition to the path, symlink, keystore, and unreadable-directory checks shared by all rules, custom rules also skip any top-level entry that contains a `.git` directory.
 - **Custom folders can still be broad:** Only the folders listed under [Protected folders](#protected-folders) are blocked by [src/guard.rs](../src/guard.rs). Other unprotected directories, including unprotected subdirectories under `~/Library` on macOS (outside the explicitly protected list) or personal folders without `.git`, `.jks`, or `.keystore` files, remain movable if you configure a custom rule pointing to them.
 
+## Update check
+
+Only the interactive terminal UI checks for a newer release, once per launch, on a background thread ([src/update.rs](../src/update.rs)).
+
+- **Command:** `curl -q -s -I --max-time 5 --proto =https -A sapujagat -o /dev/null -w %{redirect_url} https://github.com/yumtaufikhidayat/sapujagat/releases/latest`, run directly without a shell. `-q` ignores your `.curlrc`; redirects are not followed. Proxy environment variables that `curl` honours still apply.
+- **Sent:** a `HEAD` request with the User-Agent `sapujagat`. No version, findings, paths, or settings. GitHub sees your IP address.
+- **Read:** only the redirect address, which must be exactly a `releases/tag/vX.Y.Z` URL of this repository; anything else is ignored.
+- **Never:** downloads or installs anything, or changes what can be moved.
+- **Disabling:** set `check = false` under `[update]` in `~/.config/sapujagat/config.toml`.
+
 ## Chat with AI invocation and data sent
 
 The optional `Claude chat` panel uses your locally installed [Claude Code](https://code.claude.com/docs/en/setup) CLI (`ai.command`, defaulting to `"claude"`) and your own account and quota ([src/ai.rs](../src/ai.rs), [src/listing.rs](../src/listing.rs), [src/app.rs](../src/app.rs)).

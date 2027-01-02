@@ -108,8 +108,9 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
     let chat_focused = app.chat_focused();
     // Daftar tombol turun baris kalau terminalnya sempit.
     let help = footer_lines(app, wide_chat, chat_focused, usize::from(f.area().width), p.accent);
+    let header_height = if app.update_available.is_some() { 3 } else { 2 };
     let [header, body, footer] = Layout::vertical([
-        Constraint::Length(2),
+        Constraint::Length(header_height),
         Constraint::Min(8),
         Constraint::Length(u16::try_from(help.len()).unwrap_or(1)),
     ])
@@ -205,9 +206,14 @@ pub fn draw(f: &mut Frame, app: &App) -> Areas {
     let lower = if pane_below { main.height / 2 } else { detail_height };
     let [list, detail] = Layout::vertical([Constraint::Min(5), Constraint::Length(lower)]).areas(main);
 
-    let head = header_line(app, usize::from(header.width), &p);
-    let disk = disk_line(app, usize::from(header.width), &p);
-    f.render_widget(Paragraph::new(vec![head, disk]), header);
+    let mut header_lines = vec![
+        header_line(app, usize::from(header.width), &p),
+        disk_line(app, usize::from(header.width), &p),
+    ];
+    if let Some(version) = app.update_available.as_deref() {
+        header_lines.push(update_line(version, usize::from(header.width), &p));
+    }
+    f.render_widget(Paragraph::new(header_lines), header);
 
     let categories: Vec<ListItem> = app
         .categories()
@@ -629,6 +635,27 @@ fn chunk(text: &str, width: usize) -> Vec<String> {
     out
 }
 
+fn level_count_spans(app: &App, p: &Palette) -> Vec<Span<'static>> {
+    let mut safe = 0usize;
+    let mut keep = 0usize;
+    let mut review = 0usize;
+    for item in &app.items {
+        match item.rule.level {
+            Level::Aman => safe += 1,
+            Level::Jangan => keep += 1,
+            Level::Cek => review += 1,
+            Level::Manual => {}
+        }
+    }
+    vec![
+        Span::from(format!("SAFE {safe}")).fg(p.safe),
+        Span::raw("  "),
+        Span::from(format!("KEEP {keep}")).fg(p.never),
+        Span::raw("  "),
+        Span::from(format!("REVIEW {review}")).fg(p.check),
+    ]
+}
+
 fn header_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
     let total: u64 = app.items.iter().map(|i| i.bytes).sum();
     let chosen: u64 = app.selected_bytes();
@@ -646,12 +673,12 @@ fn header_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
                 format!(" found {total_s}  selected {chosen_s} ")
             })
             .fg(p.text),
+            if app.dry_run {
+                Span::from(" DRY-RUN ").fg(Color::Black).bg(p.safe)
+            } else {
+                Span::from(" LIVE RUN ").fg(Color::Black).bg(p.never)
+            },
         ];
-        head.push(if app.dry_run {
-            Span::from(" DRY-RUN ").fg(Color::Black).bg(p.safe)
-        } else {
-            Span::from(" LIVE RUN ").fg(Color::Black).bg(p.never)
-        });
         if app.scanning.is_some() {
             head.push(Span::from(format!("{sep}scanning...")).fg(p.muted));
         }
@@ -689,7 +716,9 @@ fn disk_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
         } else {
             " disk: unavailable"
         };
-        return Line::from(Span::from(label).fg(p.muted));
+        let mut spans = vec![Span::from(label).fg(p.muted), Span::raw("  ")];
+        spans.extend(level_count_spans(app, p));
+        return Line::from(spans);
     };
     let used = disk.used();
     let pct = if disk.total == 0 {
@@ -705,17 +734,16 @@ fn disk_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
     } else {
         p.safe
     };
-    const BAR_W: usize = 10;
-    let filled = ((usize::from(pct) * BAR_W + 50) / 100).min(BAR_W);
-    let empty = BAR_W - filled;
     let used_s = human(used);
     let total_s = human(disk.total);
     let free_s = human(disk.free);
     let pct_s = format!("{pct}%");
 
-    let build = |with_bar: bool, ratio: Option<String>, with_free: bool| -> Line<'static> {
+    let build = |bar_w: usize, ratio: Option<String>, free_sep: Option<&str>, counts: bool| -> Line<'static> {
         let mut spans = vec![Span::from(" disk ").fg(p.muted)];
-        if with_bar {
+        if bar_w > 0 {
+            let filled = ((usize::from(pct) * bar_w + 50) / 100).min(bar_w);
+            let empty = bar_w - filled;
             spans.push(Span::from("[").fg(p.muted));
             spans.push(Span::from("█".repeat(filled)).fg(bar_color));
             spans.push(Span::from("░".repeat(empty)).fg(p.muted));
@@ -726,21 +754,51 @@ fn disk_line(app: &App, width: usize, p: &Palette) -> Line<'static> {
         if let Some(r) = ratio {
             spans.push(Span::from(r).fg(p.text));
         }
-        if with_free {
-            spans.push(Span::from(format!("  free {free_s}")).fg(p.text));
+        if let Some(sep) = free_sep {
+            spans.push(Span::from(format!("{sep}free {free_s}")).fg(p.text));
+        }
+        if counts {
+            spans.push(Span::raw("  "));
+            spans.extend(level_count_spans(app, p));
         }
         Line::from(spans)
     };
 
     [
-        build(true, Some(format!("  used {used_s} / {total_s}")), true),
-        build(true, Some(format!("  {used_s} / {total_s}")), true),
-        build(true, None, true),
-        build(false, None, true),
+        build(10, Some(format!("  used {used_s} / {total_s}")), Some("  "), true),
+        build(10, Some(format!("  {used_s} / {total_s}")), Some("  "), true),
+        build(6, Some(format!(" {used_s}/{total_s}")), Some(" "), true),
+        build(4, Some(format!(" {used_s}/{total_s}")), Some(" "), true),
+        build(6, None, Some(" "), true),
+        build(0, None, Some(" "), true),
+        build(10, None, Some("  "), false),
+        build(0, None, Some("  "), false),
     ]
     .into_iter()
     .find(|line| line.width() <= width)
-    .unwrap_or_else(|| build(false, None, false))
+    .unwrap_or_else(|| build(0, None, None, false))
+}
+
+fn update_line(version: &str, width: usize, p: &Palette) -> Line<'static> {
+    const URL: &str = "github.com/yumtaufikhidayat/sapujagat/releases/latest";
+    let build = |prefix: &str, url: Option<String>| -> Line<'static> {
+        let mut spans = vec![
+            Span::from(prefix.to_string()).fg(p.accent).bold(),
+            Span::from(format!("v{version}")).fg(p.safe).bold(),
+        ];
+        if let Some(u) = url {
+            spans.push(Span::from(u).fg(p.muted));
+        }
+        Line::from(spans)
+    };
+    [
+        build(" Update available: ", Some(format!("  {URL}"))),
+        build(" Update: ", Some(format!(" {URL}"))),
+        build(" Update available: ", None),
+    ]
+    .into_iter()
+    .find(|line| line.width() <= width)
+    .unwrap_or_else(|| build(" Update ", None))
 }
 
 fn draw_chat(f: &mut Frame, app: &App, area: Rect, wide: bool, chat_focused: bool, p: &Palette) {
@@ -1734,5 +1792,321 @@ mod tests {
             let (_, pend_bot) = assert_rendered_bubble(&buf_pend, hist_pend, "Claude", "Claude is answering...");
             assert_eq!(pend_bot, hist_pend.bottom() - 1);
         }
+    }
+
+    fn header_test_app() -> App {
+        let mut cfg = Config::default();
+        cfg.ai.enabled = false;
+        cfg.rules.disable = crate::rules::builtin().into_iter().map(|r| r.id).collect();
+        let mut app = closed_app(cfg, std::env::temp_dir());
+        app.scanning = None;
+        app.disk = None;
+        app
+    }
+
+    fn make_level_item(id: &str, category: &str, name: &str, level: Level, bytes: u64) -> crate::scan::Item {
+        let root = std::env::temp_dir().join(id);
+        crate::scan::Item {
+            rule: crate::rules::Rule {
+                id: id.into(),
+                category: category.into(),
+                name: name.into(),
+                path: id.into(),
+                level,
+                note: format!("Note for {name}"),
+                busy: None,
+            },
+            roots: vec![root.clone()],
+            targets: vec![root.join("entry")],
+            bytes,
+            unreadable: false,
+        }
+    }
+
+    fn render_ui(app: &App, width: u16, height: u16) -> (Buffer, Areas) {
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        let mut areas = None;
+        terminal.draw(|f| areas = Some(draw(f, app))).unwrap();
+        (terminal.backend().buffer().clone(), areas.unwrap())
+    }
+
+    fn buf_row(buf: &Buffer, y: u16) -> String {
+        (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()
+    }
+
+    fn find_row_segment(buf: &Buffer, y: u16, needle: &str) -> Option<u16> {
+        let chars: Vec<char> = needle.chars().collect();
+        'col: for x0 in 0..buf.area.width {
+            if usize::from(x0) + chars.len() > usize::from(buf.area.width) {
+                break;
+            }
+            for (i, ch) in chars.iter().enumerate() {
+                let mut enc = [0u8; 4];
+                let expected: &str = ch.encode_utf8(&mut enc);
+                let x = x0 + u16::try_from(i).unwrap();
+                if buf[(x, y)].symbol() != expected {
+                    continue 'col;
+                }
+            }
+            return Some(x0);
+        }
+        None
+    }
+
+    fn settle_disk_unavailable(app: &mut App) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        while app.disk_loading() && std::time::Instant::now() < deadline {
+            app.tick();
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(!app.disk_loading(), "disk reader should finish");
+        app.disk = None;
+    }
+
+    fn assert_level_counts_colored(
+        buf: &Buffer,
+        header_height: u16,
+        safe: usize,
+        keep: usize,
+        review: usize,
+        p: &Palette,
+        ctx: &str,
+    ) {
+        assert!(
+            header_height >= 2,
+            "{ctx}: header must have at least 2 rows, got {header_height}"
+        );
+        let expected = format!("SAFE {safe}  KEEP {keep}  REVIEW {review}");
+        let header_text = (0..header_height)
+            .map(|y| buf_row(buf, y))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let row0 = buf_row(buf, 0);
+        assert!(
+            !row0.contains("SAFE ") && !row0.contains("KEEP ") && !row0.contains("REVIEW "),
+            "{ctx}: header row 1 must not show level counts:\n{header_text}"
+        );
+        let y = 1u16;
+        let x0 = find_row_segment(buf, y, &expected).unwrap_or_else(|| {
+            panic!("{ctx}: header row 2 must contain {expected:?} in order:\n{header_text}");
+        });
+        assert!(
+            !header_text.contains("MANUAL"),
+            "{ctx}: header must not count or show MANUAL:\n{header_text}"
+        );
+        let parts = [
+            (format!("SAFE {safe}"), p.safe),
+            (format!("KEEP {keep}"), p.never),
+            (format!("REVIEW {review}"), p.check),
+        ];
+        let mut cursor = x0;
+        for (idx, (part, color)) in parts.iter().enumerate() {
+            for ch in part.chars() {
+                if ch != ' ' {
+                    assert_eq!(
+                        buf[(cursor, y)].style().fg,
+                        Some(*color),
+                        "{ctx}: char '{ch}' in {part:?} at ({cursor}, {y}) must use list level color {color:?}"
+                    );
+                }
+                cursor += 1;
+            }
+            if idx + 1 < parts.len() {
+                cursor += 2;
+            }
+        }
+    }
+
+    #[test]
+    fn header_stays_two_rows_when_update_available_is_none() {
+        let mut app = header_test_app();
+        app.update_available = None;
+        for width in [80u16, 100, 140] {
+            let (buf, areas) = render_ui(&app, width, 30);
+            assert_eq!(
+                areas.sidebar.y, 2,
+                "width={width}: header must stay 2 rows when update_available is None"
+            );
+            assert_eq!(areas.list.y, 2);
+            let header_text = (0..2).map(|y| buf_row(&buf, y)).collect::<Vec<_>>().join("\n");
+            assert!(
+                !header_text.to_lowercase().contains("update"),
+                "width={width}: header must not show update notice when None:\n{header_text}"
+            );
+        }
+    }
+
+    #[test]
+    fn header_adds_third_row_when_update_available_across_widths() {
+        let mut app = header_test_app();
+        app.update_available = Some("0.1.3".into());
+        for width in [50u16, 80, 100, 140] {
+            let (buf, areas) = render_ui(&app, width, 30);
+            assert_eq!(
+                areas.sidebar.y, 3,
+                "width={width}: header must expand to 3 rows when update_available is Some"
+            );
+            assert_eq!(areas.list.y, 3);
+            let row2 = buf_row(&buf, 2);
+            assert!(
+                row2.contains("v0.1.3"),
+                "width={width}: update header row must always show 'v0.1.3', got: {row2:?}"
+            );
+            assert!(
+                row2.to_lowercase().contains("update"),
+                "width={width}: update header row must mention update, got: {row2:?}"
+            );
+            if width >= 80 {
+                assert!(
+                    row2.contains("github.com/yumtaufikhidayat/sapujagat/releases/latest"),
+                    "width={width}: update header row must include release URL, got: {row2:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn header_shows_colored_level_counts_across_widths_states_and_themes() {
+        #[derive(Clone, Copy, Debug)]
+        enum DiskState {
+            Loaded,
+            Loading,
+            Unavailable,
+        }
+
+        let gib = 1024u64 * 1024 * 1024;
+        let make_items = || {
+            vec![
+                make_level_item("s1", "Android", "Safe One", Level::Aman, 2 * gib),
+                make_level_item("s2", "Packages", "Safe Two", Level::Aman, gib),
+                make_level_item("k1", "System", "Keep One", Level::Jangan, 3 * gib),
+                make_level_item("r1", "Android", "Review One", Level::Cek, gib),
+                make_level_item("r2", "System", "Review Two", Level::Cek, gib),
+                make_level_item("r3", "Packages", "Review Three", Level::Cek, gib),
+                make_level_item("m1", "System", "Manual One", Level::Manual, gib),
+            ]
+        };
+
+        for preset in ["catppuccin-mocha", "gruvbox", "terminal"] {
+            let mut loading_app = header_test_app();
+            loading_app.cfg.theme.preset = preset.into();
+            loading_app.items = make_items();
+
+            let mut unavailable_app = header_test_app();
+            settle_disk_unavailable(&mut unavailable_app);
+            unavailable_app.cfg.theme.preset = preset.into();
+            unavailable_app.items = make_items();
+
+            let p = palette(&loading_app.cfg.theme);
+
+            for width in [80u16, 100, 140] {
+                for (dry_run, scanning, disk_state) in [
+                    (true, false, DiskState::Loaded),
+                    (false, true, DiskState::Loaded),
+                    (false, true, DiskState::Loading),
+                    (false, true, DiskState::Unavailable),
+                ] {
+                    let app = match disk_state {
+                        DiskState::Unavailable => &mut unavailable_app,
+                        DiskState::Loaded | DiskState::Loading => &mut loading_app,
+                    };
+                    app.dry_run = dry_run;
+                    app.disk = matches!(disk_state, DiskState::Loaded).then_some(crate::disk::Disk {
+                        total: 460 * gib,
+                        free: 147 * gib,
+                    });
+                    let _tx = if scanning {
+                        let (tx, rx) = channel();
+                        app.scanning = Some(rx);
+                        Some(tx)
+                    } else {
+                        app.scanning = None;
+                        None
+                    };
+                    app.cfg.ai.enabled = true;
+                    app.status = ai::Status::Missing;
+
+                    let (buf, areas) = render_ui(app, width, 30);
+                    let header_h = areas.sidebar.y;
+                    let row0 = buf_row(&buf, 0);
+                    let row1 = buf_row(&buf, 1);
+                    let header_text = (0..header_h).map(|y| buf_row(&buf, y)).collect::<Vec<_>>().join("\n");
+                    let ctx = format!(
+                        "preset={preset} width={width} dry_run={dry_run} scanning={scanning} disk={disk_state:?}"
+                    );
+
+                    assert_level_counts_colored(&buf, header_h, 2, 1, 3, &p, &ctx);
+
+                    let mode_label = if dry_run { "DRY-RUN" } else { "LIVE RUN" };
+                    assert!(
+                        row0.contains(mode_label),
+                        "{ctx}: header row 1 must show {mode_label:?}:\n{header_text}"
+                    );
+                    if scanning {
+                        assert!(
+                            row0.contains("scanning..."),
+                            "{ctx}: header row 1 must show 'scanning...':\n{header_text}"
+                        );
+                    }
+                    match disk_state {
+                        DiskState::Loaded => {
+                            assert!(
+                                row1.contains("disk") && row1.contains("68%"),
+                                "{ctx}: header row 2 must still show disk info:\n{header_text}"
+                            );
+                        }
+                        DiskState::Loading => {
+                            assert!(
+                                row1.contains(" disk: loading..."),
+                                "{ctx}: header row 2 must show ' disk: loading...':\n{header_text}"
+                            );
+                        }
+                        DiskState::Unavailable => {
+                            assert!(
+                                row1.contains(" disk: unavailable"),
+                                "{ctx}: header row 2 must show ' disk: unavailable':\n{header_text}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn header_level_counts_ignore_category_filter_and_manual_items() {
+        let mib = 1024u64 * 1024;
+        let mut app = header_test_app();
+        app.items = vec![
+            make_level_item("s1", "Android", "Safe Android", Level::Aman, 10 * mib),
+            make_level_item("s2", "Packages", "Safe Packages", Level::Aman, 20 * mib),
+            make_level_item("k1", "Packages", "Keep Packages", Level::Jangan, 30 * mib),
+            make_level_item("r1", "Android", "Review Android", Level::Cek, 40 * mib),
+            make_level_item("r2", "System", "Review System 1", Level::Cek, 50 * mib),
+            make_level_item("r3", "System", "Review System 2", Level::Cek, 60 * mib),
+            make_level_item("m1", "System", "Manual System", Level::Manual, 70 * mib),
+        ];
+        let p = palette(&app.cfg.theme);
+        let cats = app.categories();
+        assert!(cats.len() >= 4, "expected All plus Android, Packages, System: {cats:?}");
+
+        for (idx, cat_name) in cats.iter().enumerate() {
+            app.set_category(idx);
+            for width in [80u16, 100, 140] {
+                let (buf, areas) = render_ui(&app, width, 30);
+                let ctx = format!("category={cat_name} width={width}");
+                assert_level_counts_colored(&buf, areas.sidebar.y, 2, 1, 3, &p, &ctx);
+            }
+        }
+
+        // Only MANUAL items (and empty): counts must be all zeroes.
+        app.items = vec![make_level_item("m1", "System", "Manual Only", Level::Manual, 10 * mib)];
+        app.set_category(0);
+        let (buf_manual, areas_manual) = render_ui(&app, 80, 30);
+        assert_level_counts_colored(&buf_manual, areas_manual.sidebar.y, 0, 0, 0, &p, "manual only");
+
+        app.items.clear();
+        let (buf_empty, areas_empty) = render_ui(&app, 80, 30);
+        assert_level_counts_colored(&buf_empty, areas_empty.sidebar.y, 0, 0, 0, &p, "empty");
     }
 }

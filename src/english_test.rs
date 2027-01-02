@@ -13,6 +13,7 @@ const RUST_FILES: &[(&str, &str)] = &[
     ("src/select.rs", include_str!("select.rs")),
     ("src/tree.rs", include_str!("tree.rs")),
     ("src/ui.rs", include_str!("ui.rs")),
+    ("src/update.rs", include_str!("update.rs")),
 ];
 
 const OTHER_FILES: &[(&str, &str)] = &[

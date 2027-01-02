@@ -9,6 +9,7 @@ pub struct Config {
     pub theme: Theme,
     pub keys: Keys,
     pub ai: Ai,
+    pub update: Update,
     pub rules: RuleConfig,
 }
 
@@ -20,6 +21,7 @@ impl Default for Config {
             theme: Theme::default(),
             keys: Keys::default(),
             ai: Ai::default(),
+            update: Update::default(),
             rules: RuleConfig::default(),
         }
     }
@@ -91,6 +93,18 @@ impl Default for Ai {
             model: "sonnet".into(),
             share_listing: true,
         }
+    }
+}
+
+#[derive(Deserialize, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Update {
+    pub check: bool,
+}
+
+impl Default for Update {
+    fn default() -> Self {
+        Self { check: true }
     }
 }
 
@@ -226,5 +240,21 @@ mod tests {
 
         let ex: Config = toml::from_str(EXAMPLE).unwrap();
         assert_eq!(ex.ai.model, "sonnet");
+    }
+
+    #[test]
+    fn update_check_defaults_true_parses_false_and_rejects_unknown_fields() {
+        assert!(Config::default().update.check);
+
+        let omitted: Config = toml::from_str("[theme]\npreset = \"gruvbox\"\n").unwrap();
+        assert!(omitted.update.check);
+
+        let disabled: Config = toml::from_str("[update]\ncheck = false\n").unwrap();
+        assert!(!disabled.update.check);
+
+        let enabled: Config = toml::from_str("[update]\ncheck = true\n").unwrap();
+        assert!(enabled.update.check);
+
+        assert!(toml::from_str::<Config>("[update]\nunknown = true\n").is_err());
     }
 }
